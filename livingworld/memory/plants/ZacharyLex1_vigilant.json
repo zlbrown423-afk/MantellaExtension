@@ -1,0 +1,35 @@
+{
+  "npc": "001655",
+  "at": "after_latest",
+  "reason": "the Vigilant Vampire Hunter was brought back as a permanent resident of the Frostfruit Inn (LWVigilantHunter.esp, set by hand 2026-11-29)",
+  "memories": [
+    {
+      "content": "Zachary Lex made me the first Plains Warden of Rorikstead. I live at the Frostfruit Inn now: it is my post and my home, and I keep watch over the village for vampires and anything else that preys on the farmers.",
+      "importance": 0.95,
+      "valence": 0.7,
+      "intensity": 0.6,
+      "about": ["player", "Mralki", "Rorik"]
+    },
+    {
+      "content": "Zachary told me to settle in and teach the villagers how to stay safe: be indoors by nightfall, watch for attacked livestock and strangers who only come out at night, and keep silver to hand. He said he would come back to see how it goes.",
+      "importance": 0.8,
+      "valence": 0.5,
+      "intensity": 0.5,
+      "about": ["player"]
+    }
+  ],
+  "feelings": {
+    "affinity": 0.45,
+    "trust": 0.45,
+    "respect": 0.55,
+    "familiarity": 0.35
+  },
+  "facts": [
+    {
+      "predicate": "post",
+      "value": "Plains Warden stationed at the Frostfruit Inn in Rorikstead",
+      "importance": 0.8
+    }
+  ],
+  "summary": "The Vigilant Vampire Hunter has settled in at the Frostfruit Inn in Rorikstead as the first Plains Warden posted there. She fought beside Zachary Lex and Lydia on the road, accepted his offer to join the Plains Wardens, and took up the room Mralki and Rorik agreed to give the Wardens. She now lives at the inn, keeps watch over the village and teaches the farmers how to protect themselves from vampires, and she looks forward to Zachary coming back to check on her progress."
+}
