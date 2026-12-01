@@ -158,7 +158,13 @@ def _knowledge(db, seed: dict[str, Any], ids: dict[str, int], gt: float) -> None
                 continue
             db.execute("INSERT INTO knowledge (timeline_id, holder_id, subject_id, topic, predicate, value, origin,"
                        " confidence, privacy, importance, learned_gt) VALUES (?,?,NULL,?,?,?,'inferred',?,'public',0.7,?)",
-                       (timeline[0], npc_id, k["topic"], k["predicate"], k["value"], float(k.get("confidence", 0.8)), gt))
+                       (timeline[0], npc_id, k["topic"], _predicate(k), k["value"], float(k.get("confidence", 0.8)), gt))
+
+
+def _predicate(k: dict[str, Any]) -> str:
+    """A conviction (``"kind": "conviction"``) is what the holder is sure of without proof: it reads "I am convinced"
+    in the prompt (v_known_facts, migration 033) and never counts as evidence of anything."""
+    return ("belief:" + k["predicate"]) if k.get("kind") == "conviction" else k["predicate"]
 
 
 def _written(db, kind: str, key: str, gt: float) -> bool:

@@ -1,0 +1,36 @@
+{
+  "_about": "Offences and their elements. Seeded by the evidence layer (E1) with the offences the Riften case needs; the legal layer (law/, J1) extends this same file with severity, penalties, defences and hold variants. Each element has one facet: event (it happened), identity (who), intent (why, knowingly), responsibility (their act is what caused it, or it was unlawful).",
+  "version": 1,
+  "offenses": {
+    "theft": {"name": "theft", "elements": [
+      {"key": "taking", "facet": "event", "label": "something was taken"},
+      {"key": "taker", "facet": "identity", "label": "who took it"},
+      {"key": "intent_to_deprive", "facet": "intent", "label": "meant to keep it from its owner"},
+      {"key": "without_consent", "facet": "responsibility", "label": "the owner had not agreed"}]},
+    "bribery": {"name": "bribery", "elements": [
+      {"key": "payment", "facet": "event", "label": "a payment or promise of payment"},
+      {"key": "payer_and_official", "facet": "identity", "label": "who paid and which official"},
+      {"key": "improper_purpose", "facet": "intent", "label": "meant to buy an official's conduct"},
+      {"key": "official_act", "facet": "responsibility", "label": "tied to an official act or omission"}]},
+    "intimidation": {"name": "intimidation", "elements": [
+      {"key": "threat", "facet": "event", "label": "a threat of harm was made"},
+      {"key": "threatener", "facet": "identity", "label": "who made or ordered it"},
+      {"key": "coercive_aim", "facet": "intent", "label": "meant to force someone's conduct"},
+      {"key": "victim", "facet": "responsibility", "label": "who it was aimed at, and that it reached them"}]},
+    "abuse_of_authority": {"name": "abuse of public authority", "elements": [
+      {"key": "unlawful_act", "facet": "event", "label": "an official did something unlawful"},
+      {"key": "official", "facet": "identity", "label": "which official"},
+      {"key": "improper_purpose", "facet": "intent", "label": "for an improper purpose"},
+      {"key": "direction", "facet": "responsibility", "label": "who directed it"}]},
+    "murder": {"name": "murder", "elements": [
+      {"key": "death", "facet": "event", "label": "someone was killed"},
+      {"key": "killer", "facet": "identity", "label": "who killed them"},
+      {"key": "intent_to_kill", "facet": "intent", "label": "meant to kill or cause grave harm"},
+      {"key": "unlawful", "facet": "responsibility", "label": "not lawful force or self-defence"}]},
+    "complicity": {"name": "complicity in a crime", "elements": [
+      {"key": "underlying_crime", "facet": "event", "label": "the crime itself happened"},
+      {"key": "accomplice", "facet": "identity", "label": "who helped, ordered or paid for it"},
+      {"key": "shared_intent", "facet": "intent", "label": "meant the crime to happen"},
+      {"key": "contribution", "facet": "responsibility", "label": "what they did made it happen"}]}
+  }
+}

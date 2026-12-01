@@ -44,6 +44,7 @@ from livingworld.lordship import debug as lordship_debug, prompts as lordship_pr
 from livingworld.diplomacy import diplomacy_debug_enabled, diplomacy_enabled
 from livingworld.diplomacy import catchup as diplomacy_catchup, debug as diplomacy_debug, prompts as diplomacy_prompts
 from livingworld import fog
+from livingworld.evidence import enabled as evidence_enabled, prompts as evidence_prompts, review as evidence_review
 from livingworld.territory import territory_debug_enabled, territory_enabled
 from livingworld.territory import debug as territory_debug, gossip as territory_gossip, ingest as territory_ingest
 from livingworld.territory import prompts as territory_prompts, records as territory_records
@@ -284,6 +285,8 @@ class LivingWorld:
         self.diplomacy = enabled and diplomacy_enabled()   # diplomatic memory (livingworld/diplomacy); OFF unless MANTELLA_LW_DIPLOMACY=1
         self.diplomacy_debug = enabled and diplomacy_debug_enabled()
         self._diplomacy_refreshed: int | None = None    # conv_id whose diplomacy was caught up
+        self.evidence = enabled and evidence_enabled()     # investigations (livingworld/evidence); MANTELLA_LW_EVIDENCE=0 off
+        self._evidence_refreshed: int | None = None     # conv_id whose overdue investigations were reviewed
         self.territory = enabled and territory_enabled()   # camps held by the Thalmor/Wardens (livingworld/territory); OFF unless MANTELLA_LW_TERRITORY=1
         self.territory_debug = enabled and territory_debug_enabled()
         self._territory_refreshed: int | None = None    # conv_id whose news was spread
@@ -900,6 +903,7 @@ class LivingWorld:
         self._refresh_lordship(now)
         self._refresh_territory(now)
         self._refresh_diplomacy(now, list(present))
+        self._refresh_evidence(now)
         scene = self._scene(player_id, player.name if player else "the player", list(present))
         blocks = []
         for character in characters:
@@ -970,6 +974,10 @@ class LivingWorld:
                                            player.name if player is not None else "the player")
             if party:
                 blocks.append(f"The party, and {character.name}:\n" + "\n".join(f"- {line}" for line in party))
+            cases = self._evidence_lines(npc_id, character.name, list(present), now)
+            if cases:
+                blocks.append(f"Investigations {character.name} is part of (what the evidence shows, not what anyone "
+                              f"suspects):\n" + "\n".join(f"- {line}" for line in cases))
             charter = self._lordship_lines(npc_id, character.name, player_id,
                                            player.name if player is not None else "the player", now)
             if charter:
@@ -1614,6 +1622,33 @@ class LivingWorld:
         except Exception:
             self.errors += 1
             logger.exception("Living World: territory prompt lines failed; carrying on")
+            return []
+
+    # ---- investigations (livingworld/evidence) ----
+    def _refresh_evidence(self, now: float) -> None:
+        """Once per conversation: review investigations whose time has run out (nothing runs between talks)."""
+        if not self.evidence or self.store is None or self._evidence_refreshed == self.conv_id:
+            return
+        self._evidence_refreshed = self.conv_id
+        try:
+            with self.store.transaction() as db:
+                done = evidence_review.catch_up(db, now)
+            for matter_id, status in done:
+                logger.log(23, f"Living World evidence: matter {matter_id} reviewed: {status}")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: evidence review failed; carrying on")
+
+    def _evidence_lines(self, npc_id: int, name: str, present: list[int], now: float) -> list[str]:
+        """The matters this NPC is part of: for an investigator, what is supported and what is missing."""
+        if not self.evidence or self.store is None:
+            return []
+        try:
+            with self.store.reading() as db:
+                return evidence_prompts.lines_for(db, npc_id, name, present, now)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: evidence prompt lines failed; carrying on")
             return []
 
     # ---- diplomacy (livingworld/diplomacy) ----
