@@ -308,10 +308,21 @@ def _heard(store: WorldStore, recall: Recall, now_gt: float) -> None:
         " ORDER BY k.learned_gt DESC, k.know_id DESC LIMIT ?", (recall.npc_id, now_gt + 1e-9, MAX_HEARD))
     if not rows:
         return
+    from livingworld.memory import provenance
     with store.reading() as db:
         for row in reversed(rows):
             claim = dict(row)
+            claim["game_time"] = claim.get("claim_gt")
             text = sentence(db, claim, recall.npc_id)
+            if provenance.enabled():
+                if provenance.holds_firsthand(db, recall.npc_id, claim["claim_id"]):
+                    continue   # they saw it: their own memory of it is what they recall (never downgraded)
+                if provenance.heard_in_person(db, recall.npc_id, claim):
+                    # they were there when it was said and done (memory/provenance.py): not hearsay
+                    recall.know_ids.append(row["know_id"])
+                    recall.heard.append(f"({time_ago(now_gt - row['learned_gt'])}, I was there) "
+                                        f"{text[0].upper() + text[1:]}.")
+                    continue
             if claim["told_by_id"] == claim["subject_id"]:
                 text = _they(db, claim, recall.npc_id, text, row["teller"])   # "Torvar told me that they helped Gerdur"
             recall.know_ids.append(row["know_id"])

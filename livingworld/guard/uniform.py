@@ -35,6 +35,14 @@ def enabled() -> bool:
     return os.environ.get(ENV, "").strip().lower() not in {"0", "false", "no", "off"}
 
 
+UNDERCOVER_ENV = "MANTELLA_LW_UNDERCOVER"
+
+
+def in_on_it_enabled() -> bool:
+    """Followers and squad members know a borrowed uniform is a disguise. Off with MANTELLA_LW_UNDERCOVER=0."""
+    return os.environ.get(UNDERCOVER_ENV, "").strip().lower() not in {"0", "false", "no", "off"}
+
+
 @dataclass(frozen=True)
 class Uniform:
     key: str
@@ -145,12 +153,21 @@ _FEEL = {
 
 
 def lines(name: str, player: str, u: Uniform, *, serves: bool, is_member: bool, knows_player: bool,
-          att: Attitude, reg: float, former: bool = False) -> list[str]:
-    """Prompt lines for ``name`` about the player in uniform ``u``."""
+          att: Attitude, reg: float, former: bool = False, in_on_it: bool = False) -> list[str]:
+    """Prompt lines for ``name`` about the player in uniform ``u``.
+
+    ``in_on_it``: ``name`` travels with the player (a follower or squad member) and so knows the uniform is a disguise.
+    Everyone else is told only what they believe; the truth is never put in a stranger's prompt, where the model could
+    let it slip (Dec 1 Riften audit, issue 6)."""
     who = "one of " + u.label if u.city_guard or u.key != "thalmor" else "a Thalmor agent"
     out = [f"{player} is wearing {u.item or 'the uniform'}, the uniform of {u.label}."]
     if serves:
         out.append(f"{player} really is {who}." + ("" if knows_player else f" {name} takes them for exactly that."))
+    elif in_on_it:
+        out.append(f"{name} knows {player} does not really serve in {u.label}: the uniform is a disguise and {name} is "
+                   f"in on it. In front of others {name} keeps up the cover, never gives it away, and only speaks of it "
+                   f"openly when they are alone with {player}.")
+        return out
     elif is_member and former:
         out.append(f"{name} serves in {u.label} and knows {player} is no longer one of them; {player} has no right to "
                    f"that uniform now.")
@@ -159,7 +176,7 @@ def lines(name: str, player: str, u: Uniform, *, serves: bool, is_member: bool, 
                    f"they are, where they are posted and who their superior is.")
     else:
         out.append(f"{name} takes {player} for {who} and treats them as one. {name} may ask about it (how long, "
-                   f"where they are posted). In truth {player} does not serve in it; {name} does not know that.")
+                   f"where they are posted).")
     if att.stance == "neutral" or att.stance not in _FEEL:
         out.append(f"{name} treats a guard the way most people do: polite, and may bring them a worry or a complaint.")
     else:

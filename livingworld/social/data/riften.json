@@ -1,0 +1,22 @@
+{
+  "_about": "Riften: what a few people have known for years, from Skyrim lore only (memory integrity audit 2026-12-01). Only named holders, only what their own lore shows they know; nobody learns a Guild member's name from here. Written once per world, never over what they learn in play. Off with MANTELLA_LW_COMMON_KNOWLEDGE=0.",
+  "communities": [
+    {"key": "riften", "name": "Riften", "kind": "settlement", "location": "Riften"}
+  ],
+  "people": [
+    {"key": "mjoll", "name": "Mjoll the Lioness", "plugin": "Skyrim.esm", "base_id": "01336B",
+     "member_of": {"riften": {"role": "resident, adventurer", "influence": 0.4}}},
+    {"key": "aerin", "name": "Aerin", "plugin": "Skyrim.esm", "base_id": "013346",
+     "member_of": {"riften": {"role": "resident", "influence": 0.2}}}
+  ],
+  "relationships": [],
+  "_knowledge_about": "Each entry: who holds it (seed people keys), a topic (not a person), a predicate and value. Stored as knowledge origin 'inferred' (established, not seen on one day), confidence as given. The prompt shows: I know <topic>'s <predicate> is <value>.",
+  "knowledge": [
+    {"key": "flagon", "holders": ["mjoll", "aerin"], "topic": "the Ragged Flagon", "predicate": "reputation",
+     "value": "the Thieves Guild's den, down in the Ratway under Riften; whoever gives orders there is Guild", "confidence": 0.85},
+    {"key": "guild_protection", "holders": ["mjoll", "aerin"], "topic": "the Thieves Guild", "predicate": "protection",
+     "value": "Maven Black-Briar's money and the bought Riften Guard, which is why it has run Riften for years", "confidence": 0.8},
+    {"key": "mjoll_aim", "holders": ["mjoll"], "topic": "the Thieves Guild", "predicate": "standing with me",
+     "value": "the rot I came to Riften to fight; I have chased its thugs off honest folk and will not make peace with it", "confidence": 0.95}
+  ]
+}

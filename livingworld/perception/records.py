@@ -76,7 +76,15 @@ the game counts a theft or a picked pocket (``via=take`` or ``pickpocket``); ``o
 when the game knows it, and on a pickpocket the victim is the ``target`` and never notices. A ``hit`` is the
 player striking an NPC who was not an enemy (``item`` is the weapon or spell, empty for a punch;
 ``via`` is ``assault`` when the game counted it as a crime, ``conversation`` when the NPC was talking
-with the player).
+with the player). Newer Spell builds add what the game could tell about intent (``perception/contact.py``)::
+
+      |hp0=0.92|hp1=0.85|drawn=1|src=weapon|pa=0|sn=0|ba=0|team=1|vc=none|pre=0|streak=1
+
+``hp0``/``hp1`` the victim's share of health at the hit and about half a second later, ``drawn`` the player's
+weapon out, ``src`` weapon, spell, projectile or unarmed, ``pa``/``sn``/``ba`` power, sneak and bash attack,
+``team`` the victim is the player's teammate (a follower), ``vc`` whom the victim fights after the hit
+(player, other, none), ``pre`` the victim was already fighting the player, ``streak`` hits on this victim in
+the last ten seconds.
 
 Intimate scenes (OStim, see ``intimacy/``) add a ``scene`` record. ``via=end`` is queued once when a scene
 ends; ``via=now`` is sent with every request, under the context key ``mantella_lw_scene``, for each scene
@@ -119,6 +127,10 @@ from livingworld.store.identity import ActorIdentity, parse_form_id
 KEY_EVENTS = "mantella_lw_events"
 KEY_ATTIRE = "mantella_lw_attire"
 RECORD_VERSION = "1"
+# hit records from Spell builds with contact intent (perception/contact.py): victim health % at the hit and ~0.5 s
+# later, weapon drawn, source kind, power/sneak/bash flags, victim is the player's teammate, victim's combat
+# target after the hit, victim was already fighting the player. Older builds send none of them.
+CONTACT_FIELDS = ("hp0", "hp1", "drawn", "src", "pa", "sn", "ba", "team", "vc", "pre", "streak")
 
 
 class BadRecord(ValueError):
@@ -192,6 +204,7 @@ class PerceptionRecord:
     consent: str | None = None      # grab: the kind of touch the target had agreed to ('hug'), 'handshake' (they held
                                     # out their hand to the player's offered one), or 'breach' (livingworld/touch)
     allowed: list[str] = field(default_factory=list)   # grab with consent=breach: what they had agreed to
+    contact: dict[str, str] = field(default_factory=dict)   # hit: the intent indicators (perception/contact.py)
     witnesses: list[Witness] = field(default_factory=list)
     raw: str = ""
 
@@ -272,6 +285,7 @@ def parse_record(text: str) -> PerceptionRecord:
         level=_level(fields.get("level")),
         dead=dead, killer=(fields.get("killer") or "").strip().lower() or None,
         consent=_consent(fields.get("consent")), allowed=_kinds(fields.get("allowed")),
+        contact={k: fields[k].strip().lower() for k in CONTACT_FIELDS if k in fields and fields[k].strip() != ""},
         witnesses=witnesses, raw=text)
     if kind == "scene" and (record.via not in ("end", "now") or record.target is None):
         raise BadRecord("a scene record needs via=end or now and at least two people (actor and target)")

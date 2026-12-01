@@ -17,7 +17,8 @@ from typing import Any
 
 from livingworld.store.minors import looks_like_child
 
-SEED_FILES = ("riverwood.json",)
+SEED_FILES = ("riverwood.json", "riften.json")
+COMMON_KNOWLEDGE_ENV = "MANTELLA_LW_COMMON_KNOWLEDGE"
 
 
 @functools.lru_cache(maxsize=1)
@@ -125,6 +126,8 @@ class Seeder:
             if not r.get("one_way") and _written(db, "relationship", f"{b}:{a}", gt):
                 _write_relationship(db, b, a, back.get("kinship", r.get("kinship")),
                                     back.get("status", r.get("status", "acquaintance")), values, gt)
+        if seed.get("knowledge") and common_knowledge_enabled():
+            _knowledge(db, seed, ids, gt)
         for place in seed.get("places") or []:
             residents = [ids[k] for k in place.get("residents", []) if k in ids]
             staff = community_ids.get(place.get("staff", ""))
@@ -135,6 +138,27 @@ class Seeder:
                        " privacy = excluded.privacy, child_in_home = excluded.child_in_home, bed_ref = excluded.bed_ref",
                        (place["key"], place["name"], place.get("location"), place["kind"], json.dumps(residents), staff,
                         float(place["privacy"]), int(bool(place.get("child_in_home"))), place.get("bed_ref")))
+
+
+def common_knowledge_enabled() -> bool:
+    import os
+    return os.environ.get(COMMON_KNOWLEDGE_ENV, "").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _knowledge(db, seed: dict[str, Any], ids: dict[str, int], gt: float) -> None:
+    """Established local knowledge (``"knowledge"`` in a seed file): what a person has long known about a place or a
+    group, not about another person's private life. Held as their own ``inferred`` row, once per world."""
+    timeline = db.execute("SELECT timeline_id FROM timeline WHERE is_active = 1").fetchone()
+    if timeline is None:
+        return
+    for k in seed["knowledge"]:
+        for holder_key in k["holders"]:
+            npc_id = ids.get(holder_key)
+            if npc_id is None or not _written(db, "knowledge", f"{npc_id}:{k['key']}", gt):
+                continue
+            db.execute("INSERT INTO knowledge (timeline_id, holder_id, subject_id, topic, predicate, value, origin,"
+                       " confidence, privacy, importance, learned_gt) VALUES (?,?,NULL,?,?,?,'inferred',?,'public',0.7,?)",
+                       (timeline[0], npc_id, k["topic"], k["predicate"], k["value"], float(k.get("confidence", 0.8)), gt))
 
 
 def _written(db, kind: str, key: str, gt: float) -> bool:

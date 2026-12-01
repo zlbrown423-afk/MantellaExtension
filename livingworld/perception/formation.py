@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from livingworld.social import evidence
 from livingworld.perception.records import (SENSITIVE_PARTS, PerceptionRecord, Witness, grab_area,
                                             consume_verb, item_category)
 
@@ -392,9 +393,27 @@ def hit_for_witness(record: PerceptionRecord, seen: Perception, to_actor: Bond, 
         interpretation = f"{actor} attacked {target}. I won't stand for that."
         valence, deltas = -0.7, {"trust": -0.15, "affinity": -0.1, "fear": 0.06}
     else:
-        interpretation = f"{actor} is quick to violence."
+        # one hit seen from the side is what happened, not a verdict on who they are (social/evidence.py)
+        interpretation = None if evidence.enabled() else f"{actor} is quick to violence."
         valence, deltas = -0.45, {"trust": -0.08, "fear": 0.05}
     return MemoryDraft(content=f"{_hedge(seen)} {actor} hit {target}{_with(record)}{_place(record)}.",
                        interpretation=interpretation, importance=_clamp(0.55 + (0.15 if to_target.close else 0)),
                        valence=valence, intensity=_clamp(abs(valence)), confidence=seen.confidence,
                        source_kind="witnessed", deltas_to_actor=deltas)
+
+
+def contact_for_target(record: PerceptionRecord) -> MemoryDraft:
+    """Contact the person on the receiving end could not read as meant or not (perception/contact.py)."""
+    return MemoryDraft(content=f"{record.actor.name} caught me{_with(record)}{_place(record)}; I couldn't tell "
+                               f"whether it was meant.",
+                       interpretation=None, importance=0.2, valence=-0.1, intensity=0.15, confidence=0.6,
+                       source_kind="experienced", deltas_to_actor={})
+
+
+def contact_for_witness(record: PerceptionRecord, seen: Perception) -> MemoryDraft:
+    """A witness of contact that was not clearly an attack: what they saw, never what it meant."""
+    target = record.target.name if record.target else "someone"
+    return MemoryDraft(content=f"{_hedge(seen)} {record.actor.name} and {target} collide{_place(record)}; I couldn't "
+                               f"tell whether it was meant.",
+                       interpretation=None, importance=0.15, valence=0.0, intensity=0.05,
+                       confidence=round(seen.confidence * 0.6, 2), source_kind="witnessed", deltas_to_actor={})
