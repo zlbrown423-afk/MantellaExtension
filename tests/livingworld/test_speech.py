@@ -105,7 +105,24 @@ def test_a_lead_lifts_a_hinted_name():
 
 def test_game_terms():
     n = normalize("Fuss row dah! Then grab the sole gems.", ctx(LYDIA))
-    assert "Fus Ro Dah" in n.text and "soul gem" in n.text
+    assert "Fus Ro Dah" in n.text
+    # "sole gems" is real English, so it is only noted
+    assert "sole gems" in n.text and any(c.meant == "soul gem" and not c.applied for c in n.corrections)
+
+
+@pytest.mark.parametrize("line", [
+    "The river would be a good place to camp.",
+    "I'm the Dragonborn, the Greybeards summoned me.",
+    "We should head to Dragonsreach and speak with Balgruuf.",
+    "Thanks Lydia, that was well done.",
+    "Hold on, let me check my pack.",
+    "Mark my words, trouble is coming.",
+    "Did you see Heimskr preaching again?",
+    "Ulfric Stormcloak killed the High King.",
+])
+def test_ordinary_lines_are_left_alone(line):
+    n = normalize(line, ctx(LYDIA, HULDA))
+    assert n.text == line and n.stt_quality >= APPLY
 
 
 # ---- B. the raw transcript is kept, every correction is auditable -----------------------------------

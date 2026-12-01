@@ -188,6 +188,8 @@ def _known_mishearings(text: str, names: dict[str, tuple[str, str]], taken: list
         if i < 0:
             continue
         pos = i + len(heard)
+        if lexicon.norm(bare) in lexicon.norm(heard):
+            continue   # "the Greybeards": said right, the pattern only took a word with it
         out.append(_score_known(text, heard, meant, bare, i, i + len(heard), names))
     for rx, meant in _KNOWN:
         for m in rx.finditer(text):
@@ -216,6 +218,12 @@ def _score_known(text: str, heard: str, meant: str, bare: str, start: int, end: 
         conf, why = 0.75, f'"{heard}" may be "{meant}"'
     else:
         conf, why = 0.7, f'"{heard}" is often a mishearing of "{bare}"'
+    if multi and not meant.startswith("thane of") and meant not in lexicon.SURE_TERMS and all(lexicon.is_common(w) for w in _WORD.findall(heard)):
+        # "river would", "sole gems": every word is real English, so the line may mean just that. Only a
+        # place written with capitals or after "to" / "from" ... (or one in context) is rewritten; else a note.
+        entry = lexicon.catalog().exact(bare)
+        if not (entry is not None and entry.kind == lexicon.PLACE and _place_frame(text, start, _WORD.findall(heard))):
+            conf = min(conf, 0.75)
     if in_ctx is not None:
         conf = min(0.97, conf + 0.2)
         why += f"; {in_ctx[0]} is {in_ctx[1]}"
@@ -249,6 +257,8 @@ def _sound_alikes(text: str, names: dict[str, tuple[str, str]], taken: list[tupl
                 continue
             if size == 1 and (len(key) < 4 or heard_core.lower() in _NEVER):
                 continue
+            if size > 1 and known is None and any(lexicon.norm(t) in names or cat.exact(t) is not None for t in toks):
+                continue   # "Dragonsreach and": one of the words is already a name said right
             if known is not None:
                 if size > 1 and len(_WORD.findall(known[0])) != size:
                     # the right sounds, split up: "Dawn Star" -> "Dawnstar", "Wind helm" -> "Windhelm"

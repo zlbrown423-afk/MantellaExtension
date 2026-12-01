@@ -56,6 +56,9 @@ GAME_TERMS: list[tuple[str, str]] = [
     (r"\b(?:mark\s+arth|mar\s+karth)\b", "Markarth"),
 ]
 
+# Mishearings so unlike ordinary speech that they are rewritten even though each heard word is English
+SURE_TERMS = {"Fus Ro Dah", "Dark Brotherhood", "Penitus Oculatus"}
+
 # Kinds of catalogue entry, and how much a match of that kind is trusted on spelling alone.
 PERSON, PLACE, FACTION, TITLE, TERM = "person", "place", "faction", "title", "term"
 
