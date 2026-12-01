@@ -32,7 +32,7 @@ from src.llm.messages import AssistantMessage, Message, UserMessage
 from src.llm.sentence import Sentence
 from src.llm.sentence_content import SentenceContent, SentenceTypeEnum
 
-from livingworld.dialogue import private_notes
+from livingworld.dialogue import party, private_notes
 
 logger = utils.get_logger()
 
@@ -131,11 +131,45 @@ def speaker_view(characters: Characters, speaker: Any) -> Characters:
     return view
 
 
+def heard_spans(characters: Any, name: str, total: int) -> list[tuple[int, int]] | None:
+    """The message ranges ``name`` was present for, from the conversation's join / leave log (the same rule
+    Mantella's summaries use). The exchange just before a join (the player's line that called them over and
+    the reply to it) counts as heard, see ``thread_for``. None when the log has nothing on them (heard everything, as before)."""
+    try:
+        log = characters.get_participation_log()
+    except AttributeError:
+        return None
+    spans: list[tuple[int, int]] = []
+    start: int | None = None
+    for event, who, index in log:
+        if who != name:
+            continue
+        if event == "join" and start is None:
+            start = index
+        elif event == "leave" and start is not None:
+            spans.append((start, index))
+            start = None
+    if start is not None:
+        spans.append((start, total))
+    return spans or None
+
+
 def thread_for(speaker: Any, system_prompt: str, messages: message_thread, config: Any,
-               this_turn: list[tuple[str, str]], heard_from: int = 1) -> message_thread:
-    """The shared conversation as ``speaker`` sees it: from ``heard_from`` (the message index where they joined;
-    1 = the start, as for a companion of the player), never what was said before they came (memory/provenance.py)."""
+               this_turn: list[tuple[str, str]], spans: list[tuple[int, int]] | None = None) -> message_thread:
+    """The shared conversation as ``speaker`` sees it: only the messages they were there for (``spans``,
+    from ``heard_spans``; None = all of it)."""
     thread = message_thread(config, system_prompt)
+    heard: set[int] | None = None
+    if spans is not None:
+        heard = set()
+        for start, end in spans:
+            first = max(1, min(start, len(messages)))
+            back = first - 1   # the exchange that called them over: back to the player's last line before the join
+            while back >= 1 and not isinstance(messages[back], UserMessage):
+                back -= 1
+            if back >= 1 and first - back <= 3:
+                first = back
+            heard.update(range(first, min(end, len(messages))))
     pending: list[tuple[str, str]] = []
 
     def push(role: str, text: str) -> None:
@@ -147,7 +181,9 @@ def thread_for(speaker: Any, system_prompt: str, messages: message_thread, confi
         else:
             pending.append((role, text))
 
-    for i in range(max(1, heard_from), len(messages)):
+    for i in range(1, len(messages)):
+        if heard is not None and i not in heard:
+            continue   # said before this speaker joined, or after they left: they never heard it
         message = messages[i]
         if isinstance(message, UserMessage):
             push("user", private_notes.view_for(message, getattr(speaker, "ref_id", None)).get_formatted_content())
@@ -173,9 +209,10 @@ class TurnQueue:
     """Passes sentences to the game's queue but holds back the end-of-turn marker until every
     speaker in the turn has finished."""
 
-    def __init__(self, inner: Any) -> None:
+    def __init__(self, inner: Any, mute: set[str] | None = None) -> None:
         self.inner = inner
         self.spoken: list[Sentence] = []
+        self.mute = mute or set()   # speakers asked for a remark only if they have one: their "..." is dropped
 
     @property
     def is_more_to_come(self) -> bool:
@@ -189,6 +226,9 @@ class TurnQueue:
     def put(self, sentence: Sentence) -> None:
         if not sentence.text.strip() and not sentence.actions and sentence.is_system_generated_sentence:
             return  # one speaker's end marker, not the end of the turn
+        if (sentence.speaker.name in self.mute and not sentence.actions and not sentence.is_system_generated_sentence
+                and party.is_silent(sentence.text)):
+            return  # a companion who had nothing to add
         self.spoken.append(sentence)
         self.inner.put(sentence)
 
@@ -207,10 +247,15 @@ class GroupTurn:
         config = context.config
         npcs = characters.get_non_player_characters()
         player = characters.get_player_character()
-        first = choose_first_speaker(messages, npcs)
-        order = [first]
+        plan = None
+        party_turn = getattr(self.living_world, "party_turn", None)
+        if party_turn is not None:
+            plan = party_turn(npcs, player, last_user_text(messages))   # a companion speaking for the player
+        first = plan.order[0] if plan is not None else choose_first_speaker(messages, npcs)
+        order = list(plan.order) if plan is not None else [first]
+        notes = plan.notes if plan is not None else {}
         this_turn: list[tuple[str, str]] = []
-        turn_queue = TurnQueue(queue)
+        turn_queue = TurnQueue(queue, plan.mute if plan is not None else None)
         stop_event = chat_manager._ChatManager__stop_generation
         chat_manager.living_world_holds_generation = True
         try:
@@ -228,9 +273,11 @@ class GroupTurn:
                         player=player.name if player else "the player")
                 if len(npcs) >= CROWD_NPCS:
                     prompt += CROWD_NOTE
-                heard_from = self.living_world.heard_from(speaker, characters) \
-                    if hasattr(self.living_world, "heard_from") else 1
-                thread = thread_for(speaker, prompt, messages, config, this_turn, heard_from)
+                prompt += notes.get(speaker.name, "")
+                # a companion walking with the player heard it all, even when Mantella added them late
+                companion = getattr(self.living_world, "hears_whole_conversation", lambda c: False)(speaker)
+                thread = thread_for(speaker, prompt, messages, config, this_turn,
+                                    None if companion else heard_spans(characters, speaker.name, len(messages)))
                 before = len(turn_queue.spoken)
                 started = time.perf_counter()
                 status, error = "ok", None

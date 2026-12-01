@@ -195,6 +195,8 @@ class Conversation:
             else:
                 # If not ended, ask the conversation type for an automatic user message. If there is None, signal the game that the player must provide it
                 new_user_message = self.__conversation_type.get_user_message(self.__context, self.__messages)
+                if not new_user_message: # LIVINGWORLD PATCH: party command, a companion speaking for the player goes on
+                    new_user_message = self.__lw_party_continue() # LIVINGWORLD PATCH
                 if new_user_message:
                     new_user_message = self.update_game_events(new_user_message)
                     self.__messages.add_message(new_user_message)
@@ -210,6 +212,18 @@ class Conversation:
                                 return self.__interrupt_response()
                             time.sleep(0.01)
                     return comm_consts.KEY_REPLYTYPE_PLAYERTALK, None
+
+    def __lw_party_continue(self) -> UserMessage | None: # LIVINGWORLD PATCH: party command
+        """A stand-in line so a companion who speaks for the player can go on without waiting for the player."""
+        living_world = getattr(self.__output_manager, "living_world", None)
+        if living_world is None or isinstance(self.__conversation_type, radiant):
+            return None
+        text = living_world.party_continue(self.__context)
+        if not text:
+            return None
+        message = UserMessage(self.__context.config, text, "", True)
+        message.is_multi_npc_message = False # no player name in front: the player did not say it
+        return message
 
     def __interruption_enabled(self) -> bool:
         """Whether the player can interrupt NPC voicelines by speaking over them (mic input with interruptions enabled)"""
@@ -353,6 +367,9 @@ class Conversation:
             heart_notes = living_world.personality_notes(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: personality profiles, only on romance / intimacy / touch topics
             if heart_notes: # LIVINGWORLD PATCH
                 new_message.add_event(heart_notes) # LIVINGWORLD PATCH
+            party_notes = living_world.party_notes(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: party command, who speaks for the player
+            if party_notes: # LIVINGWORLD PATCH
+                new_message.add_event(party_notes) # LIVINGWORLD PATCH
             scene_notes = living_world.scene_notes(self.__context) if living_world is not None else None # LIVINGWORLD PATCH: answer from inside a running intimate scene
             if scene_notes: # LIVINGWORLD PATCH
                 new_message.add_event(scene_notes) # LIVINGWORLD PATCH

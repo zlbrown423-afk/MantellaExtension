@@ -117,7 +117,9 @@ def test_a_stranger_added_late_did_not_hear_what_came_before(tmp_path):
     assert joined >= proclaimed
 
 
-def test_heard_from_follows_the_participation_log():
+def test_a_companion_hears_the_whole_conversation_others_only_their_span():
+    from livingworld.dialogue.group import heard_spans
+
     class Chars:
         def get_participation_log(self):
             return [("join", "Delvin Mallory", 1), ("join", "Vex", 5), ("join", "Mjoll the Lioness", 7)]
@@ -129,8 +131,9 @@ def test_heard_from_follows_the_participation_log():
     lw = LivingWorld.__new__(LivingWorld)
     lw._followers = {"01A6AB": True}
     lw.squad, lw.store, lw._npc_ids = False, None, {}
-    assert lw.heard_from(C("Vex", "01CD92"), Chars()) == 5
-    assert lw.heard_from(C("Mjoll the Lioness", "01A6AB"), Chars()) == 1      # a companion: from the start
+    assert heard_spans(Chars(), "Vex", 10) == [(5, 10)]
+    assert not lw.hears_whole_conversation(C("Vex", "01CD92"))
+    assert lw.hears_whole_conversation(C("Mjoll the Lioness", "01A6AB"))      # a companion: from the start
 
 
 # ---- reports ----
