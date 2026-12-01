@@ -879,6 +879,48 @@ Off with `MANTELLA_LW_SQUAD=0`.
 5. Introduce guards one by one and watch for `Living World identity:` warnings. A guard giving another guard's
    name should be followed by a correction, and the name must not appear over the other guard's head.
 
+## Party command: a companion speaks for the player (`dialogue/party.py`)
+
+Hand the talking to a follower in the conversation: "Lydia, take over", "Mjoll, speak for me", "Grelka, question
+him", "Lydia, ask Hulda about the dragon", "Handle this, Lydia". Take it back with "I'll handle this", "let me
+talk", "I'll take it from here", "that's enough, Lydia". The companion must be addressed by name (her name opens or
+closes the line); "don't speak for me" and "tell me about..." do nothing.
+
+While she holds the floor, each group turn runs her first and the person she is talking to second (the person the
+player named, else whoever spoke last). Each still gets their own AI call with only their own prompt, memories and
+view of the talk: she is told she speaks for the player, in her own voice, and to say so when she does not know
+something; the other is told she speaks for the player, who is still present. After the command they go on for
+`MANTELLA_LW_PARTY_ROUNDS` exchanges (default 2, 0 = wait for the player every time) without the player, then the
+mic opens; the player can still speak over them. A line from the player to the other person lets the player speak
+for themselves that turn; a line to her ("Lydia, and the price?") sends her on again. Everyone present hears the
+hand-over ("Torvar asks Lydia to speak to Hulda for them") as a shared note, so it is in each one's summary. Lines
+are stored under whoever said them, in their own voice and subtitle. Nothing is stored about the floor: a new
+conversation or a loaded save starts with the player speaking.
+
+Party members are adults the game marks as following the player (`mantella_lw_follower` custom actor value from
+`MantellaConversation.buildActorSetting`: a teammate or in Mantella's follow faction, never a child) or, with older
+game scripts, active members of the player's squad. A follower nearby but not in the conversation (the game's
+nearby scan carries a `follower` flag) is called over with Mantella's own AddToConversation action on the next line.
+
+While the player speaks for themselves, followers no longer answer questions meant for someone else: an unnamed
+line goes to the person the player is dealing with. A follower may add one short remark at most once every
+`MANTELLA_LW_PARTY_INTERJECT` player lines (default 4, 0 = only when named); a "..." (nothing to add) is dropped
+before it reaches the game. Never more than 2 speakers a turn.
+
+Group talk also now shows each speaker only the messages they were present for (Mantella's join / leave log, as
+the summaries already did), plus the exchange that called them over: someone who joins halfway no longer knows
+what was said before they came.
+
+Off with `MANTELLA_LW_PARTY_COMMAND=0`.
+
+### In-game checks for the party command
+
+1. With Lydia following, talk to Hulda (cast on both). Say "Lydia, ask her about rooms": Lydia speaks in her own
+   voice and subtitle, Hulda answers her, twice more, then the mic opens. Log: `Living World party: Lydia speaks for`.
+2. Say "I'll handle this" then ask Hulda something: Hulda answers you, Lydia stays quiet unless named.
+3. Talk to Hulda alone with Lydia nearby, say "Lydia, speak for me": "Adding Lydia to conversation..." shows and she
+   takes over once she joins.
+
 ## Shared fights (what each NPC remembers of a fight beside the player)
 
 `combat/` turns the `fight` records the game already sends (one per adult who fought beside the player, when the

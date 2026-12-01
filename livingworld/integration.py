@@ -36,6 +36,7 @@ from livingworld.dialogue import asr_hud, hearing, leads as player_leads
 from livingworld.dialogue import cavalry_orders, joins, place, promises, trips, undress_words
 from livingworld.dialogue import private_notes
 from livingworld.dialogue import turn_back
+from livingworld.dialogue import party
 from livingworld.voice import tone as voice_tone
 from livingworld.squad import squad_enabled, service as squad_service, words as squad_words
 from livingworld.lordship import lordship_debug_enabled, lordship_enabled
@@ -267,6 +268,9 @@ class LivingWorld:
         self._fine_sent: set[int] = set()           # lines whose PayFine was handled
         self._held_actions: dict[str, list[dict[str, Any]]] = {}   # speaker ref id -> actions from an action-only reply
         self.squad = enabled and squad_enabled()   # temporary squads (livingworld/squad); MANTELLA_LW_SQUAD=0 off
+        self.party = enabled and party.enabled()   # a companion speaks for the player (dialogue/party.py); MANTELLA_LW_PARTY_COMMAND=0 off
+        self._floor = party.Floor()                # who speaks for the player in this conversation
+        self._last_npc_speaker: str | None = None  # name of the NPC who spoke last (party: who 'him' / 'her' is)
         self.lordship = enabled and lordship_enabled()   # Plains Wardens charter (livingworld/lordship); OFF unless MANTELLA_LW_LORDSHIP=1
         self.lordship_debug = enabled and lordship_debug_enabled()
         self._lordship_refreshed: int | None = None     # conv_id whose monthly reckonings were caught up
@@ -610,6 +614,8 @@ class LivingWorld:
         self._identity_told = set()
         self._squad_notes = []
         self._squad_seen = None
+        self._floor = party.Floor()
+        self._last_npc_speaker = None
         self._held_actions = {}
         self._player_said = None
         self._help_offered = False
@@ -684,6 +690,7 @@ class LivingWorld:
         if self.squad:
             self._squad_npc(npc_id, text, context)
         self._npc_last = text
+        self._last_npc_speaker = speaker.name
 
     @_never_raises
     def player_line(self, text: str, context: Any) -> None:
@@ -1840,6 +1847,11 @@ class LivingWorld:
             keys[face_test.KEY_FACE], self._face_to_send = self._face_to_send, None
         if self._cavalry is not None:
             keys.update(self._cavalry.take_keys())   # spoken cavalry orders, carried out with this line
+        try:
+            keys.update(self._party_join_keys(sentence))
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not call a companion over to speak for the player; carrying on")
         false_claim = False
         try:
             false_claim = self._identity_check(sentence)
@@ -2739,6 +2751,156 @@ class LivingWorld:
             if others:
                 return "her own limit: not where other people can see"
         return None
+
+    # ---- party command: a companion speaks for the player (dialogue/party.py) ----
+    def _party_members(self, context: Any) -> dict[str, Any]:
+        """Participants who may speak for the player: adults the game marks as following them or, when the game
+        does not say (older scripts), active members of the player's squad. name -> Character."""
+        npcs = context.npcs_in_conversation
+        player = npcs.get_player_character()
+        if player is None or self.store is None:
+            return {}
+        now = context.game_days
+        player_id = self._npc_ids.get(player.ref_id) or self._register(player, now)
+        out: dict[str, Any] = {}
+        with self.store.reading() as db:
+            squad = squad_service.active_squad(db, player_id) if self.squad else None
+            in_squad = ({m.npc_id for m in squad_service.members(db, squad.squad_id, ("active",))}
+                        if squad is not None else set())
+            for c in npcs.get_non_player_characters():
+                npc_id = self._npc_ids.get(c.ref_id)
+                if npc_id is None or is_child(db, npc_id):
+                    continue
+                flag = party.follower_flag(c)
+                if flag or npc_id in in_squad:
+                    out[c.name] = c
+        return out
+
+    def _nearby_party(self, context: Any, present: set[str]) -> list[str]:
+        """Followers near the player but not in the conversation (the game leaves children out of this flag)."""
+        try:
+            nearby = context.npcs_in_conversation.get_nearby_npcs()
+        except AttributeError:
+            return []
+        return [n for n in party.nearby_followers(nearby) if n not in present]
+
+    @_never_raises
+    def party_notes(self, text: str, context: Any) -> list[str]:
+        """The player's line: hand the talking to a companion ("Lydia, take over") or take it back ("I'll handle
+        this"). Returns the shared note everyone present hears, so each one's memory of the talk records it."""
+        if not self.party or context is not self._context or self.conv_id is None or not text or not text.strip():
+            return []
+        if debug_lines.is_debug(text):
+            return []
+        npcs = context.npcs_in_conversation
+        player = npcs.get_player_character()
+        if player is None:
+            return []
+        floor = self._floor
+        floor.player_turns += 1
+        members = self._party_members(context)
+        present = {c.name for c in npcs.get_non_player_characters()}
+        others = [n for n in present if n not in members]
+        candidates = list(members) + self._nearby_party(context, present)
+        command = party.parse(text, candidates, others)
+        if command is None:
+            if floor.held:
+                if party.addressed(text, floor.delegate):    # more instructions for her: she goes on
+                    floor.hand_to(floor.delegate, floor.target, text, party.rounds(), floor.waiting_to_join)
+                else:                                         # the player speaks for themselves this time
+                    floor.plain_line, floor.rounds_left = True, 0
+            return []
+        if command.kind == "reclaim":
+            if not floor.held:
+                return []
+            name = floor.delegate
+            floor.take_back()
+            logger.log(23, f"Living World party: {player.name} takes the talking back from {name}")
+            return [party.reclaim_note(player.name, name)]
+        target = command.target
+        if target is None:
+            last = self._last_npc_speaker
+            target = last if last in others else (others[0] if others else None)
+        if target is None:
+            logger.log(23, f"Living World party: {command.name} was asked to speak, but there is nobody else to talk to")
+            return []
+        waiting = command.name not in members
+        floor.hand_to(command.name, target, text, party.rounds(), waiting)
+        logger.log(23, f"Living World party: {command.name} speaks for {player.name} to {target}"
+                       + (" (calling her over first)" if waiting else ""))
+        return [party.handover_note(player.name, command.name, target)]
+
+    def _party_join_keys(self, sentence: Any) -> dict[str, Any]:
+        """The companion asked to speak is nearby but not in the conversation: Mantella's AddToConversation, once,
+        on the next line."""
+        floor = self._floor
+        if not self.party or not floor.held or not floor.waiting_to_join or floor.join_sent:
+            return {}
+        floor.join_sent = True
+        actions = [a for a in (getattr(sentence, "actions", None) or []) if isinstance(a, dict)]
+        return {comm_consts.KEY_ACTOR_ACTIONS: actions + [party.add_action(floor.delegate)]}
+
+    def _party_ready(self, names: set[str]) -> bool:
+        floor = self._floor
+        if not floor.held or floor.delegate not in names or floor.target not in names:
+            return False
+        floor.waiting_to_join = False
+        return True
+
+    @_never_raises
+    def party_continue(self, context: Any) -> str | None:
+        """After a command the companion and the other person go on for a few exchanges without the player:
+        the stand-in line for the next one, or None (the player speaks next)."""
+        if not self.party or context is not self._context:
+            return None
+        floor = self._floor
+        names = {c.name for c in context.npcs_in_conversation.get_non_player_characters()}
+        if floor.rounds_left <= 0 or floor.plain_line or not self._party_ready(names):
+            return None
+        player = context.npcs_in_conversation.get_player_character()
+        if player is None:
+            return None
+        floor.rounds_left -= 1
+        return party.GOES_ON_LINE.format(delegate=floor.delegate, target=floor.target, player=player.name)
+
+    @_never_raises
+    def party_turn(self, npcs: list, player: Any, player_text: str) -> Any:
+        """Group talk: who speaks this turn and what each is told (``group.GroupTurn``). None = no change."""
+        if not self.party or self._context is None or player is None:
+            return None
+        floor = self._floor
+        by_name = {c.name: c for c in npcs}
+        members = self._party_members(self._context)
+        if self._party_ready(set(by_name)) and not floor.plain_line:
+            note = party.DELEGATE_NOTE if floor.brief else party.DELEGATE_GOES_ON
+            notes = {floor.delegate: note.format(player=player.name, target=floor.target, name=floor.delegate,
+                                                 brief=floor.brief.replace('"', "'")),
+                     floor.target: party.TARGET_NOTE.format(delegate=floor.delegate, player=player.name)}
+            floor.brief = ""   # told once; the exchanges after it carry on
+            return party.TurnPlan([by_name[floor.delegate], by_name[floor.target]], notes, set())
+        notes = {}
+        if floor.held and floor.delegate in by_name:
+            notes[floor.target] = party.TARGET_NOTE.format(delegate=floor.delegate, player=player.name) \
+                if floor.target in by_name else ""
+        followers = [c for c in npcs if c.name in members]
+        rest = [c for c in npcs if c.name not in members]
+        if not followers or not rest:
+            return None
+        named = [c for c in npcs if party.names_in(player_text, c.name) >= 0]
+        first = min(named, key=lambda c: party.names_in(player_text, c.name)) if named else None
+        if first is None:   # nobody named: the person the player is dealing with answers, not a follower
+            first = next((c for c in rest if c.name == self._last_npc_speaker), rest[0])
+        order = [first]
+        mute: set[str] = set()
+        every = party.interject_every()
+        if (every and first in rest and floor.player_turns - floor.last_interject >= every
+                and not named and not floor.held):
+            follower = followers[0]
+            order.append(follower)
+            mute.add(follower.name)
+            notes[follower.name] = party.INTERJECT_NOTE.format(player=player.name)
+            floor.last_interject = floor.player_turns
+        return party.TurnPlan(order, {k: v for k, v in notes.items() if v}, mute)
 
     @_never_raises
     def trip_notes(self, text: str, context: Any) -> list[str]:
