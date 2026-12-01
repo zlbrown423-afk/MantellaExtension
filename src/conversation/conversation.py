@@ -336,38 +336,47 @@ class Conversation:
                 new_message.text = lw_debug_lines.STAND_IN # LIVINGWORLD PATCH
                 new_message.is_system_generated_message = True # LIVINGWORLD PATCH: kept out of the summary
             living_world = getattr(self.__output_manager, "living_world", None) # LIVINGWORLD PATCH: note likely misheard words
-            hearing_note = living_world.hearing_note(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH
+            lw_text = player_text # LIVINGWORLD PATCH: speech normalization, what the NPCs hear (the raw transcript is kept in the speech audit log)
+            if living_world is not None and not lw_debug_lines.is_debug(player_text) and player_text != self.__silence_auto_response_message: # LIVINGWORLD PATCH
+                lw_speech = living_world.normalize_speech(player_text, self.__context, from_mic=self.__lw_heard is not None) # LIVINGWORLD PATCH
+                if lw_speech is not None and isinstance(getattr(lw_speech, "text", None), str): # LIVINGWORLD PATCH
+                    lw_text = lw_speech.text # LIVINGWORLD PATCH
+                    if lw_text != player_text: # LIVINGWORLD PATCH
+                        new_message.text = lw_text # LIVINGWORLD PATCH
+                    if isinstance(lw_speech.notes, list) and lw_speech.notes: # LIVINGWORLD PATCH
+                        new_message.add_event(lw_speech.notes) # LIVINGWORLD PATCH
+            hearing_note = living_world.hearing_note(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH
             if hearing_note: # LIVINGWORLD PATCH
                 new_message.add_event([hearing_note]) # LIVINGWORLD PATCH
             if living_world is not None and not lw_debug_lines.is_debug(player_text) and player_text != self.__silence_auto_response_message: # LIVINGWORLD PATCH: tone of voice vs the tone picked on the wheel
                 tone_notes = living_world.tone_notes(player_text, self.__context, from_mic=self.__lw_heard is not None) # LIVINGWORLD PATCH
                 if tone_notes: # LIVINGWORLD PATCH
                     new_message.add_event(tone_notes) # LIVINGWORLD PATCH
-            guard_notes = living_world.guard_notes(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: G2f arrests
+            guard_notes = living_world.guard_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: G2f arrests
             if guard_notes: # LIVINGWORLD PATCH
                 new_message.add_event(guard_notes) # LIVINGWORLD PATCH
-            fog_notes = living_world.fog_notes(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: fog, names learned
+            fog_notes = living_world.fog_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: fog, names learned
             if fog_notes: # LIVINGWORLD PATCH
                 new_message.add_event(fog_notes) # LIVINGWORLD PATCH
             touch_notes = living_world.touch_notes(self.__context) if living_world is not None else None # LIVINGWORLD PATCH: touch consent, what an NPC just agreed to
             if touch_notes: # LIVINGWORLD PATCH
                 new_message.add_event(touch_notes) # LIVINGWORLD PATCH
-            undress_notes = living_world.undress_notes(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: undress, the player's yes / no
+            undress_notes = living_world.undress_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: undress, the player's yes / no
             if undress_notes: # LIVINGWORLD PATCH
                 new_message.add_event(undress_notes) # LIVINGWORLD PATCH
-            trip_notes = living_world.trip_notes(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: trips, the player's yes / no
+            trip_notes = living_world.trip_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: trips, the player's yes / no
             if trip_notes: # LIVINGWORLD PATCH
                 new_message.add_event(trip_notes) # LIVINGWORLD PATCH
-            job_notes = living_world.side_job_notes(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: side jobs, asked for / mark picked
+            job_notes = living_world.side_job_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: side jobs, asked for / mark picked
             if job_notes: # LIVINGWORLD PATCH
                 new_message.add_event(job_notes) # LIVINGWORLD PATCH
             body_notes = living_world.body_events(self.__context) if living_world is not None else None # LIVINGWORLD PATCH: body language noticed since the last line
             if body_notes: # LIVINGWORLD PATCH
                 new_message.add_event(body_notes) # LIVINGWORLD PATCH
-            heart_notes = living_world.personality_notes(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: personality profiles, only on romance / intimacy / touch topics
+            heart_notes = living_world.personality_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: personality profiles, only on romance / intimacy / touch topics
             if heart_notes: # LIVINGWORLD PATCH
                 new_message.add_event(heart_notes) # LIVINGWORLD PATCH
-            party_notes = living_world.party_notes(player_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: party command, who speaks for the player
+            party_notes = living_world.party_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: party command, who speaks for the player
             if party_notes: # LIVINGWORLD PATCH
                 new_message.add_event(party_notes) # LIVINGWORLD PATCH
             scene_notes = living_world.scene_notes(self.__context) if living_world is not None else None # LIVINGWORLD PATCH: answer from inside a running intimate scene

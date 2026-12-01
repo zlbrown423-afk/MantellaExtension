@@ -1380,3 +1380,62 @@ otherwise. Nothing here makes NPCs more agreeable; it makes them accurate.
 
 In-game checks (need the game): bump Lydia with a sheathed hand (no memory, no "punched" line); punch a stranger for
 real (attack memory as before); have Mjoll agree to scout the Ratway, then ask her later what she agreed to.
+## Speech normalization and intent (`livingworld/speech/`)
+
+Between the speech-to-text transcript and the AI prompt, a light layer with no extra AI call (about 1-20 ms a
+line; the name catalogue loads once, ~0.1 s):
+
+- **Correction from context.** Misheard Skyrim names, places and terms are corrected using who is in the
+  conversation, names said in the last few lines, the player's leads, the guard duty in hand, the location, worn
+  items and spells, and a catalogue of every named NPC (Mantella's `skyrim_characters.csv`), map-marker places,
+  holds, factions and titles. "Lidia" -> "Lydia" (in the scene), "Devlin Malory" -> "Delvin Mallory" (catalogue),
+  "Fall Creek" / "Dawn Star" -> "Falkreath" / "Dawnstar", plus the known mishearings in `dialogue/hearing.py` and
+  `speech/lexicon.py`. A real English word is never rewritten into a name ("solitude", "mortal", "vault", "hold"
+  stay as said; a very close one is only noted, as before). Grammar, homophones, slang and profanity are untouched.
+- **Raw and normalized kept apart.** Only corrections at confidence 0.8 or more change what the NPC hears; 0.55
+  to 0.8 become a "may be" note (the hearing note does this for known mishearings). The raw transcript is never
+  overwritten: the [Mic] HUD, the player's subtitle and voice line keep it, and every line goes to the speech
+  audit log, `data/livingworld/speech/<world>.jsonl` beside the world database (raw, normalized, each correction
+  with confidence, reason and the context that supported it, STT quality and why, the context used, the intent,
+  the verdict, held actions, wall clock and game time; rolled over at 5 MB). Read it with
+  `python -m livingworld.speech.audit "<path>.jsonl" --last 20 --changed`. The Mantella transcript and the
+  Living World conversation log store what the NPC heard.
+- **STT quality.** Local Whisper's own `avg_logprob` / `no_speech_prob` for the utterance (`src/stt/stt.py`), plus
+  text signs: many words that are neither English nor a known name, a word stuck on repeat, noise markers, broken
+  fragments. Typed lines count as clear. Tiers: high (0.8+), moderate (0.5+), low.
+- **Intent.** Orders become a small representation: "Have Lydia establish a perimeter around the entrance" ->
+  target Lydia, action perimeter (set a guard around it and watch every way in), location the entrance, objective
+  (none get in or out unseen). Several orders and several NPCs in one line work ("Lydia, hold the bridge while
+  Faendal scouts ahead", "Lydia and Faendal, guard the gate", "Everyone, fall back"), as do "have / tell X to",
+  polite requests ("could you guard the door?") and pronouns that fit one person. Modern words (perimeter,
+  reconnaissance, logistics, chain of command, intelligence gathering, checkpoint, defensive formation, supply
+  distribution, negotiation, evacuation, overwatch...) are understood, never rejected. Nothing here makes anything
+  happen in the game: the NPC gets a short note of what is asked, and the AI decides as before.
+- **Lore-appropriate replies.** A standing prompt rule (block "Words <player> uses") says to understand odd words
+  but always answer in the plain speech of Skyrim. When the player uses one, the note gives its meaning and how
+  well each NPC follows it, from their bio and name: soldiers and housecarls know tactics, thieves know watching and
+  word-gathering, merchants and innkeepers know supplies and bargains, scholars follow it in a learned way, common
+  folk get the gist or ask.
+- **Ambiguity safeguards.** Questions and remarks are always answered. An order is held when the line came
+  through badly, its target is unclear (an unknown name, "her" with two women present, no name among several
+  people), it rests on a doubtful correction, it is said mockingly ("oh great, attack the Jarl, brilliant idea"),
+  or a confusable word changes its meaning ("stay him" / "slay him", and on an unclear line "let him go" / "let
+  him know", "seal it" / "steal it"). Then the NPC is told not to act and to ask the player, in character, what
+  they meant, and consequential tool calls (attack, follow, travel, give, release...) are dropped for that reply
+  (log: `Living World speech: held 1 action(s) until the player's order is clear`). The next line clears it.
+
+Switches (all on by default with the Living World): `MANTELLA_LW_SPEECH=0` turns the whole layer off;
+`MANTELLA_LW_SPEECH_REWRITE=0` notes corrections but the NPC hears the raw words; `MANTELLA_LW_SPEECH_INTENT=0`
+drops the intent and vocabulary notes and prompt rule; `MANTELLA_LW_SPEECH_CLARIFY=0` drops the clarification
+hold; `MANTELLA_LW_SPEECH_AUDIT=0` stops the audit file.
+
+### In-game checks for speech normalization
+
+1. With Lydia following, say "Lidia, wait here" (or any slightly off name): the Mantella log shows
+   `Living World speech: heard 'Lidia, wait here' as 'Lydia, wait here'`; the [Mic] HUD still shows the raw words.
+2. Say "Lydia, establish a perimeter around the entrance": she answers in her own words (a watch on the approaches,
+   not "perimeter"). Say the same to an innkeeper: they get the gist or ask what you mean.
+3. With two women in the conversation, say "Tell her to attack the bandits": the NPC asks who you mean; nobody
+   attacks. Log: `Living World speech: asking the player to clarify`.
+4. Afterwards open the audit file (`python -m livingworld.speech.audit ... --changed`) and check raw vs
+   normalized lines read right.
