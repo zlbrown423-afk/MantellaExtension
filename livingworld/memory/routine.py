@@ -15,7 +15,9 @@ Three kinds, kept apart:
    refusal on moral grounds, joining or leaving after a quarrel, an offer to come along into danger, being
    dismissed after a betrayal. Those stay memories.
 
-And repeats: a memory that says what one of the NPC's recent memories already says is not written again.
+And repeats: a memory about a companion exchange that says what one of the NPC's recent memories already says is not
+written again ("I agreed to come along into the Ratway" once, not after every reload). Other repeats are left alone:
+helping with the firewood again is a new day's news.
 
 Rules only, no model call; the extraction prompt is told the same. Off with ``MANTELLA_LW_ROUTINE_FILTER=0``.
 """
@@ -62,7 +64,10 @@ def _words(text: str) -> set[str]:
 
 
 def repeats(db, owner_id: int, text: str, game_time: float | None) -> bool:
-    """One of the owner's memories from the last ``REPEAT_DAYS`` already says this (most of the same words)."""
+    """A companion exchange one of the owner's memories from the last ``REPEAT_DAYS`` already records (most of the
+    same words)."""
+    if not _ROUTINE.search(text or ""):
+        return False
     mine = _words(text)
     if len(mine) < 3:
         return False

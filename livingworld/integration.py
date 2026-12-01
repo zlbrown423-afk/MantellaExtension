@@ -1413,8 +1413,11 @@ class LivingWorld:
                 reg = uniform.regard(db, npc_id, player_id)
                 former = bool(member and u.org and guard_store.ended(db, player_id, u.org) is not None)
             att = uniform.attitude(u, name, row[0] if row else None, location)
+            me = next((c for c in self._context.npcs_in_conversation.get_all_characters()
+                       if self._npc_ids.get(c.ref_id) == npc_id), None)
+            in_on_it = bool(not serves and me is not None and uniform.in_on_it_enabled() and self.is_companion(me))
             return uniform.lines(name, player_name, u, serves=serves, is_member=member, knows_player=knows,
-                                 att=att, reg=reg, former=former)
+                                 att=att, reg=reg, former=former, in_on_it=in_on_it)
         except Exception:
             self.errors += 1
             logger.exception("Living World: could not add uniform lines; leaving them out")

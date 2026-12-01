@@ -211,7 +211,7 @@ def test_reclassify_hides_and_voids_with_history_and_undo(tmp_path):
         hit(PLAYER, marcurio(), 3.21, via="assault", witnesses=[seen(mjoll(), 3.0)])])
     db = open_db(tmp_path)
     events = [r[0] for r in db.execute("SELECT event_id FROM world_event WHERE type = 'violence' ORDER BY event_id")]
-    assert gentleness(db, "Mjoll the Lioness") < -0.5
+    assert gentleness(db, "Mjoll the Lioness") <= -0.5   # two events, each capped at 0.25 (social/evidence.py)
     assert db.execute("SELECT COUNT(*) FROM v_belief WHERE holder_id = ?", (nid(db, "Mjoll the Lioness"),)).fetchone()[0]
     trust_before = opinion_of_player(db, "Mjoll the Lioness")[0]
     assert trust_before < 0

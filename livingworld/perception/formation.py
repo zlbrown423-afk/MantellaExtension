@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from livingworld.social import evidence
 from livingworld.perception.records import (SENSITIVE_PARTS, PerceptionRecord, Witness, grab_area,
                                             consume_verb, item_category)
 
@@ -392,7 +393,8 @@ def hit_for_witness(record: PerceptionRecord, seen: Perception, to_actor: Bond, 
         interpretation = f"{actor} attacked {target}. I won't stand for that."
         valence, deltas = -0.7, {"trust": -0.15, "affinity": -0.1, "fear": 0.06}
     else:
-        interpretation = f"{actor} is quick to violence."
+        # one hit seen from the side is what happened, not a verdict on who they are (social/evidence.py)
+        interpretation = None if evidence.enabled() else f"{actor} is quick to violence."
         valence, deltas = -0.45, {"trust": -0.08, "fear": 0.05}
     return MemoryDraft(content=f"{_hedge(seen)} {actor} hit {target}{_with(record)}{_place(record)}.",
                        interpretation=interpretation, importance=_clamp(0.55 + (0.15 if to_target.close else 0)),

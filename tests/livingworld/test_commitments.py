@@ -168,7 +168,7 @@ def test_routine_or_meaningful(text, routine_):
     assert routine.is_routine(text) is routine_
 
 
-def test_follow_orders_leave_no_memories_and_repeats_none(tmp_path):
+def test_follow_orders_leave_no_memories(tmp_path):
     ex = ScriptedExtraction(memories=["Zachary asked me to follow him and I agreed.",
                                       "Zachary and I talked about the Guild's hold on Riften and the Black-Briars."])
     talk(tmp_path, 2.0, ["Follow me."], "Lead on.", ex, who="Lydia", npcs=[lydia(follower=True)])
@@ -176,7 +176,8 @@ def test_follow_orders_leave_no_memories_and_repeats_none(tmp_path):
     db = db_of(tmp_path)
     mems = [r[0] for r in db.execute("SELECT content FROM v_visible_memory WHERE owner_id = ? AND created_by = 'extraction'",
                                      (nid(db, "Lydia"),))]
-    assert mems == ["Zachary and I talked about the Guild's hold on Riften and the Black-Briars."]
+    assert not [m for m in mems if "follow" in m]
+    assert "Zachary and I talked about the Guild's hold on Riften and the Black-Briars." in mems
 
 
 def test_a_follower_is_told_following_is_settled(tmp_path):
@@ -187,3 +188,15 @@ def test_a_follower_is_told_following_is_settled(tmp_path):
         text = lw.recall_text(list(lw.context.npcs_in_conversation.get_all_characters()), "HeadlessTest")
         s.end(game_days=2.01)
     assert "does not ask again whether to come along" in text
+
+
+def test_a_weighty_companion_memory_is_kept_once_but_other_news_repeats(tmp_path):
+    weighty = "I chose to come along with Zachary into the Ratway, despite the danger."
+    news = "Zachary helped me carry crates to the Bee and Barb."
+    ex = ScriptedExtraction(memories=[weighty, news])
+    talk(tmp_path, 2.0, ["Coming?"], "Aye.", ex, who="Lydia", npcs=[lydia(follower=True)])
+    talk(tmp_path, 2.1, ["Coming?"], "Aye.", ex, who="Lydia", npcs=[lydia(follower=True)])
+    db = db_of(tmp_path)
+    mems = [r[0] for r in db.execute("SELECT content FROM v_visible_memory WHERE owner_id = ? AND created_by = 'extraction'",
+                                     (nid(db, "Lydia"),))]
+    assert mems.count(weighty) == 1 and mems.count(news) == 2

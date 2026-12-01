@@ -92,6 +92,12 @@ class Result:
         return "\n".join(out)
 
 
+
+def _hand_reason(spec: dict) -> str:
+    """A planted standing always says it was set by hand, so the evidence rule (social/evidence.py) can tell."""
+    reason = str(spec.get("reason") or "").strip()
+    return f"{reason} (set by hand)" if reason else "set by hand (livingworld.memory.plant)"
+
 def find_npc(db, who: str) -> tuple[int, str, str]:
     """(npc_id, display name, ref form id) for a display name or a ref form id."""
     hexpart = re.sub(r"^(0x)?", "", who.strip().lower())
@@ -273,7 +279,7 @@ def plant(store: WorldStore, spec: dict, conversations: str | None = None, world
                     db.execute("INSERT INTO standing_change (timeline_id, holder_id, subject_id, domain, delta,"
                                " firsthand, reason, game_time) VALUES (?,?,?,?,?,1,?,?)",
                                (timeline, npc, player, domain, round(step, 4),
-                                spec.get("reason") or "set by hand (livingworld.memory.plant)", at))
+                                _hand_reason(spec), at))
                     left = round(left - step, 4)
             reputation.review(db, timeline, npc, player, at)
             result.beliefs = [r[0] for r in db.execute(

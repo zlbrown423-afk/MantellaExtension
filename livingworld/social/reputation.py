@@ -22,7 +22,7 @@ from __future__ import annotations
 import json
 import os
 
-from livingworld.social import acts
+from livingworld.social import acts, evidence
 from livingworld.social.traits import traits_of
 from livingworld.store.minors import is_child
 
@@ -106,11 +106,13 @@ def deltas(db, holder: int, claim: dict, magnitude: float, believed: float, firs
         scale *= BENEFICIARY
     elif close_to_object and harms:
         scale *= CLOSE_TO_OBJECT * (0.75 + 0.5 * float(traits.get("loyal", 0.5)))
+    # one event moves an onlooker's view by at most EVENT_CAP; the person it was done to may take it harder
+    cap = evidence.EVENT_CAP if evidence.enabled() and claim.get("object_id") != holder else 1.0
     out = {}
     for domain, value in base.items():
         d = value * scale * _cares(traits, domain)
         if abs(d) >= MIN_DELTA:
-            out[domain] = round(max(-1.0, min(1.0, d)), 4)
+            out[domain] = round(max(-cap, min(cap, d)), 4)
     return out
 
 
@@ -149,11 +151,28 @@ def adjust(db, timeline: int, holder: int, subject: int, changes: dict[str, floa
 
 # ---- beliefs ----
 
-def _statement(domain: str, value: float, name: str) -> str:
+def _statement(domain: str, value: float, name: str, events: int = 99) -> str:
     good, bad = STATEMENTS.get(domain, (("{s} is well thought of", "{s} is very well thought of"),
                                         ("{s} is poorly thought of", "{s} is badly thought of")))
     forms = good if value > 0 else bad
-    return forms[1 if abs(value) >= STRONG_AT else 0].format(s=name)
+    strong = abs(value) >= STRONG_AT and (events >= evidence.STRONG_EVIDENCE or not evidence.enabled())
+    return forms[1 if strong else 0].format(s=name)
+
+
+def _events(db, holder: int, subject: int, domain: str) -> int:
+    """Distinct events behind holder's standing of subject in one domain (a claim, an event, or a lone change).
+    A standing set by hand (memory/plant.py) is what the user decided, so it counts as settled."""
+    if db.execute("SELECT 1 FROM standing_change c JOIN v_timeline_scope s ON s.timeline_id = c.timeline_id"
+                  " AND c.game_time <= s.cutoff_gt WHERE c.void_reclass_id IS NULL AND c.holder_id = ?"
+                  " AND c.subject_id = ? AND c.domain = ? AND c.reason LIKE '%set by hand%' LIMIT 1",
+                  (holder, subject, domain)).fetchone():
+        return evidence.STRONG_EVIDENCE
+    row = db.execute(
+        "SELECT COUNT(DISTINCT COALESCE('c' || c.claim_id, 'e' || c.cause_event_id, 'x' || c.change_id))"
+        " FROM standing_change c JOIN v_timeline_scope s ON s.timeline_id = c.timeline_id AND c.game_time <= s.cutoff_gt"
+        " WHERE c.void_reclass_id IS NULL AND c.holder_id = ? AND c.subject_id = ? AND c.domain = ?",
+        (holder, subject, domain)).fetchone()
+    return int(row[0] or 0) if row else 0
 
 
 def review(db, timeline: int, holder: int, subject: int, gt: float) -> list[str]:
@@ -175,7 +194,7 @@ def review(db, timeline: int, holder: int, subject: int, gt: float) -> list[str]
         if current is not None and abs(value) < DROP_AT:
             statement = ""      # no longer held
         elif current is None or abs(value) >= FORM_AT or (current[1] > 0) != (value > 0):
-            statement = _statement(domain, value, name)
+            statement = _statement(domain, value, name, _events(db, holder, subject, domain))
         else:
             continue            # between the two thresholds: keep what they think
         if current is not None and current[0] == statement:
