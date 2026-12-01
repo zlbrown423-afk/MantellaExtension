@@ -339,11 +339,11 @@ class Conversation:
             lw_text = player_text # LIVINGWORLD PATCH: speech normalization, what the NPCs hear (the raw transcript is kept in the speech audit log)
             if living_world is not None and not lw_debug_lines.is_debug(player_text) and player_text != self.__silence_auto_response_message: # LIVINGWORLD PATCH
                 lw_speech = living_world.normalize_speech(player_text, self.__context, from_mic=self.__lw_heard is not None) # LIVINGWORLD PATCH
-                if lw_speech is not None: # LIVINGWORLD PATCH
+                if lw_speech is not None and isinstance(getattr(lw_speech, "text", None), str): # LIVINGWORLD PATCH
                     lw_text = lw_speech.text # LIVINGWORLD PATCH
                     if lw_text != player_text: # LIVINGWORLD PATCH
                         new_message.text = lw_text # LIVINGWORLD PATCH
-                    if lw_speech.notes: # LIVINGWORLD PATCH
+                    if isinstance(lw_speech.notes, list) and lw_speech.notes: # LIVINGWORLD PATCH
                         new_message.add_event(lw_speech.notes) # LIVINGWORLD PATCH
             hearing_note = living_world.hearing_note(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH
             if hearing_note: # LIVINGWORLD PATCH
