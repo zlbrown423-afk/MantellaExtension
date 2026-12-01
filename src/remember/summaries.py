@@ -221,6 +221,15 @@ class Summaries(Remembering):
         result: Dict[str, CharacterSummaryParameters] = {}
         for npc_name, intervals in npc_intervals.items():
             start, end = intervals[-1]
+            lw_char = next((c for c in all_chars_since_start if c.name == npc_name), None)  # LIVINGWORLD PATCH:
+            lw = self.__living_world()                                                       # a companion heard it all
+            if lw is not None and lw_char is not None and len(intervals) == 1 and hasattr(lw, "is_companion"):
+                try:
+                    from livingworld.memory import provenance
+                    if provenance.enabled() and lw.is_companion(lw_char):
+                        start = 0
+                except Exception:
+                    pass
 
             thread = message_thread(self.__config, None)
             owner = next((c for c in all_chars_since_start if c.name == npc_name), None) # LIVINGWORLD PATCH: private notes

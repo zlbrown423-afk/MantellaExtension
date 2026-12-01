@@ -132,8 +132,9 @@ def speaker_view(characters: Characters, speaker: Any) -> Characters:
 
 
 def thread_for(speaker: Any, system_prompt: str, messages: message_thread, config: Any,
-               this_turn: list[tuple[str, str]]) -> message_thread:
-    """The shared conversation as ``speaker`` sees it."""
+               this_turn: list[tuple[str, str]], heard_from: int = 1) -> message_thread:
+    """The shared conversation as ``speaker`` sees it: from ``heard_from`` (the message index where they joined;
+    1 = the start, as for a companion of the player), never what was said before they came (memory/provenance.py)."""
     thread = message_thread(config, system_prompt)
     pending: list[tuple[str, str]] = []
 
@@ -146,7 +147,7 @@ def thread_for(speaker: Any, system_prompt: str, messages: message_thread, confi
         else:
             pending.append((role, text))
 
-    for i in range(1, len(messages)):
+    for i in range(max(1, heard_from), len(messages)):
         message = messages[i]
         if isinstance(message, UserMessage):
             push("user", private_notes.view_for(message, getattr(speaker, "ref_id", None)).get_formatted_content())
@@ -227,7 +228,9 @@ class GroupTurn:
                         player=player.name if player else "the player")
                 if len(npcs) >= CROWD_NPCS:
                     prompt += CROWD_NOTE
-                thread = thread_for(speaker, prompt, messages, config, this_turn)
+                heard_from = self.living_world.heard_from(speaker, characters) \
+                    if hasattr(self.living_world, "heard_from") else 1
+                thread = thread_for(speaker, prompt, messages, config, this_turn, heard_from)
                 before = len(turn_queue.spoken)
                 started = time.perf_counter()
                 status, error = "ok", None

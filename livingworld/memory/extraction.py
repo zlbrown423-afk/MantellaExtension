@@ -13,6 +13,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from livingworld.memory import provenance
 from livingworld.memory.settings import memory_boost_enabled
 from livingworld.store.world_store import WorldStore
 from src import utils
@@ -44,6 +45,8 @@ Rules:
   promises, plans, requests, what was agreed and how {owner} felt ("Titus promised to bring me timber tomorrow",
   not "we had a conversation"). Importance: 0.2 small talk, 0.5 useful, 0.8 something {owner} will not forget.
 - A report is someone other than {owner} telling {owner} what a person did: a past action, not an opinion or a plan.
+  Not a report: anything that happened in this conversation itself, or that {owner} saw or took part in; that
+  belongs in the memories, as something {owner} was there for.
   "did" continues the person's name, e.g. "helped Gerdur carry timber" or "stole a sweetroll from Lucan".
   "valence" is how well it reflects on that person (-1 very badly, 1 very well). "about" may be anyone named,
   present or not, but never {owner}. Only record reports that were actually said; at most 3.
@@ -407,6 +410,13 @@ class Extractor:
                     continue
                 if is_child(db, about) or is_child(db, said_by):
                     continue
+                if provenance.enabled():
+                    there = provenance.listener_was_there(db, owner_id, about, did, conv_id, game_time)
+                    if there is not None:
+                        # memory/provenance.py rule 2: they heard the subject do it themselves; not hearsay
+                        result.rejected.append(f"report of something {names.get(owner_id)} was there for "
+                                               f"(line {there}): {report}")
+                        continue
                 if db.execute("SELECT 1 FROM v_claim_knowledge WHERE holder_id = ? AND subject_id = ? AND act = 'reported'"
                               " AND lower(detail) = lower(?)", (owner_id, about, did)).fetchone():
                     continue

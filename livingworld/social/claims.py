@@ -128,6 +128,8 @@ def appraise(db, event) -> int | None:
         act_name = "pickpocketed" if payload.get("via") == "pickpocket" else "stole"
         magnitude, sensitivity, valence = 0.45 + min(0.4, (payload.get("gold") or 0) / 300.0), "public", -0.7
         detail = "" if act_name == "pickpocketed" else f" (took {_qty_item(payload)})"
+    elif etype == "violence" and payload.get("intent") not in (None, "intentional"):
+        return None   # perception/contact.py: a bump or an unclear contact is not talked about as a hit
     elif etype == "violence" and obj is not None:
         act_name, magnitude, sensitivity, valence = "hit", 0.6, "public", -0.7
         weapon = payload.get("weapon")
@@ -294,6 +296,10 @@ def hear(db, timeline: int, listener: int, teller: int, claim: dict, teller_know
     """listener is told claim by teller. Writes listener's copy and their change of view. Returns know_id."""
     if is_child(db, listener) or is_child(db, teller):
         return None
+    from livingworld.memory import provenance
+    if provenance.enabled() and claim.get("claim_id") is not None \
+            and provenance.holds_firsthand(db, listener, claim["claim_id"]):
+        return None   # never downgrade: they saw it or took part, so a retelling adds nothing (memory/provenance.py)
     believed = min(HEARSAY_CAP, teller_believed * credibility(db, listener, teller))
     if reputation.enabled():
         believed *= 0.8 + 0.4 * traits_of(db, listener)["trusting"]   # some take hearsay at its word, some don't

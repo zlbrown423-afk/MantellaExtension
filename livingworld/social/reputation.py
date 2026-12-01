@@ -160,9 +160,14 @@ def review(db, timeline: int, holder: int, subject: int, gt: float) -> list[str]
     """Form, change or drop holder's opinions of subject from their current standings. Returns new statements."""
     name = db.execute("SELECT display_name FROM npc WHERE npc_id = ?", (subject,)).fetchone()[0]
     formed = []
-    for domain, value, evidence, firsthand in db.execute(
-            "SELECT domain, value, evidence, firsthand FROM v_standing WHERE holder_id = ? AND subject_id = ?",
-            (holder, subject)).fetchall():
+    rows = db.execute("SELECT domain, value, evidence, firsthand FROM v_standing WHERE holder_id = ? AND subject_id = ?",
+                      (holder, subject)).fetchall()
+    seen_domains = {r[0] for r in rows}
+    # an opinion whose evidence is all gone (voided by a correction, perception/reclassify.py) has no standing row
+    rows += [(t, 0.0, 0, 0) for (t,) in db.execute(
+        "SELECT topic FROM v_belief WHERE holder_id = ? AND about_id = ? AND statement <> ''", (holder, subject))
+        if t not in seen_domains]
+    for domain, value, evidence, firsthand in rows:
         current = db.execute("SELECT statement, stance FROM v_belief WHERE holder_id = ? AND about_id = ? AND topic = ?",
                              (holder, subject, domain)).fetchone()
         if current is None and abs(value) < FORM_AT:

@@ -161,6 +161,7 @@ KEY_DUTY_HUD_TARGET_ID = "mantella_lw_duty_hud_target_id"  # int: map marker of 
 KEY_DUTY_HUD_TARGET_PLUGIN = "mantella_lw_duty_hud_target_plugin"
 # Sent by the Living World build of Mantella-Spell (guard careers): per actor, and in the context
 KEY_IS_GUARD = "mantella_lw_is_guard"            # actor: Actor.IsGuard()
+KEY_FOLLOWER = "mantella_lw_follower"            # actor: the player's follower (teammate or follower faction)
 KEY_CRIME_FACTION = "mantella_lw_crime_faction"  # actor: form ID of Actor.GetCrimeFaction()
 KEY_CRIME_PLUGIN = "mantella_lw_crime_plugin"    # actor: the plugin that faction comes from
 KEY_PLAYER_BOUNTY = "mantella_lw_player_bounty"  # actor: the player's crime gold in that faction
@@ -228,6 +229,7 @@ class LivingWorld:
         self.guard_debug = enabled and guard_debug_enabled()
         self._guard: dict[int, Guard] = {}          # id(store) -> guard careers for that world
         self._guard_facts: dict[str, GuardFacts] = {}   # Mantella's 6-digit ref id -> what the game said
+        self._followers: dict[str, bool] = {}           # Mantella's 6-digit ref id -> the player's follower right now
         self._thane_of: tuple[str, ...] = ()        # holds the game says the player is thane of
         self._guard_sent: set[int] = set()          # id(sentence) whose guard actions were handled
         self._guard_refreshed: int | None = None    # conv_id whose duties/probation were brought up to date
@@ -373,6 +375,8 @@ class LivingWorld:
                 self._ref_raw[identity.ref.mantella_id] = int(actor_json[comm_consts.KEY_ACTOR_REFID])
             except (KeyError, TypeError, ValueError):
                 pass
+            if KEY_FOLLOWER in actor_json:
+                self._followers[identity.ref.mantella_id] = bool(actor_json.get(KEY_FOLLOWER))
             if self.guard and KEY_IS_GUARD in actor_json:
                 faction = actor_json.get(KEY_CRIME_FACTION)
                 bounty = actor_json.get(KEY_PLAYER_BOUNTY)
@@ -3063,13 +3067,49 @@ class LivingWorld:
             self.errors += 1
             logger.exception("Living World: could not store a scene still running at the end of the conversation")
 
+    def is_companion(self, character: Any) -> bool:
+        """The player's follower (the game says so) or an active member of their squad: someone walking with the
+        player, who hears a conversation from its start even when Mantella adds them late (memory/provenance.py)."""
+        if character is None or getattr(character, "is_player_character", False):
+            return False
+        if self._followers.get(getattr(character, "ref_id", None)):
+            return True
+        if not self.squad or self.store is None:
+            return False
+        npc_id = self._npc_ids.get(getattr(character, "ref_id", None))
+        if npc_id is None:
+            return False
+        try:
+            with self.store.reading() as db:
+                squad = squad_service.squad_of(db, npc_id)
+                return squad is not None and any(m.npc_id == npc_id and m.status == "active"
+                                                 for m in squad_service.members(db, squad.squad_id))
+        except Exception:
+            logger.exception("Living World: could not read squad membership; treating as not a companion")
+            return False
+
+    def heard_from(self, character: Any, characters: Any) -> int:
+        """The first message index of the conversation ``character`` heard: 1 (the start) for a companion or when
+        nothing says otherwise, else where Mantella's participation log has them join last."""
+        from livingworld.memory import provenance
+        if not provenance.enabled() or self.is_companion(character):
+            return 1
+        try:
+            joins = [i for event, name, i in characters.get_participation_log()
+                     if event == "join" and name == character.name]
+        except Exception:
+            return 1
+        return max(1, joins[-1]) if joins else 1
+
     def _sync(self, context: Any) -> None:
         log = ConversationLog(self.store)
         now_present: set[int] = set()
+        from livingworld.memory import provenance
         for character in context.npcs_in_conversation.get_all_characters():
             npc_id = self._npc_ids.get(character.ref_id) or self._register(character, context.game_days)
             now_present.add(npc_id)
-            log.add_participant(self.conv_id, npc_id)
+            log.add_participant(self.conv_id, npc_id,
+                                from_start=provenance.enabled() and self.is_companion(character))
             if character.ref_id in self._fog_labels:
                 with self.store.transaction() as db:
                     fog_names.set_label(db, npc_id, self._fog_labels[character.ref_id])
