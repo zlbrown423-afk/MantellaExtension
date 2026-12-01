@@ -1439,3 +1439,37 @@ hold; `MANTELLA_LW_SPEECH_AUDIT=0` stops the audit file.
    attacks. Log: `Living World speech: asking the player to clarify`.
 4. Afterwards open the audit file (`python -m livingworld.speech.audit ... --changed`) and check raw vs
    normalized lines read right.
+
+## Law: the legal code, offices and what people know of it (J1, `livingworld/law/`)
+
+Phase J1 of the legal system (design doc https://claude.ai/artifact/Qt2sHKnsL4PN6GMaCxpNKi). **Off unless
+`MANTELLA_LW_LAW=1`.** Rules hold the law; the AI only voices what a person would know of it. Cases, charges,
+hearings and verdicts come in J2 to J5, on top of the evidence layer (`livingworld/evidence`).
+
+- **The code** (`law/data/offenses.json`): 29 offenses in the eleven categories (assault and murder, theft and
+  burglary, fraud and extortion, bribery and corruption, abuse of authority, unlawful detention, intimidation and
+  coercion, conspiracy, obstruction, organised crime, treason and military). Each has elements, each with one facet
+  the evidence layer weighs (event, identity, intent, responsibility), a severity S1 to S5 that sets the forum
+  (magistrate or hold court; military offenses go to a tribunal), defenses and penalty ranges. No offense carries
+  death. The evidence layer reads the same file.
+- **Codes and holds** (`law/data/codes/`): the Lex Imperii in Imperial holds; the Stormcloak code (the same without
+  the Concordat's Talos ban) in Stormcloak holds, using the sides in `guard/data/uniforms.json`. Hold edicts add or
+  remove offenses (the Rift adds smuggling). `law.code.in_force(db, hold, gt)` resolves it for a deed on one day.
+- **Changes in play** (`law_change`, migration 034): `enact`, `amend`, `repeal` and `set_allegiance` (a hold changing
+  sides). They apply from their effective day on, never backwards, and roll back with an older save.
+- **Offices** (`law/data/offices.json`, `office_term`): Jarl, steward, housecarl, magistrate, judge, captain and reeve
+  for the Rift and Whiterun, with their powers. Lore NPCs by form ID; off-screen named holders where Skyrim has none
+  (all editable in the JSON). `offices.appoint` (Maven made Jarl after an Imperial victory, a replacement magistrate)
+  and `offices.set_status` (suspended, removed, resigned, restored) write rows on the save timeline. A suspended or
+  removed holder no longer exercises the office.
+- **Legal knowledge by role** (`law/literacy.py`, `law/data/literacy.json`): resident, trade, enforcement (guards,
+  housecarls, the captain) and legal (Jarl, steward, magistrate, judge, reeve). When the player's last words touch the
+  law (arrest, evidence, rights, trade, corruption, punishment, Talos), the NPC's prompt gets at most two lines: the law
+  in force in the hold, and that topic at their tier. A resident is told they do not know the finer points, so the AI
+  does not invent procedure. Children get nothing.
+
+Dev tool (read-only; never writes to a world): `python -m livingworld.law.dev validate | code --hold "The Rift" |
+offense bribery | bench --hold Whiterun [--db World.sqlite] | lines --hold "The Rift" --say "..." [--tier 0..3]`.
+
+In game (Riften, flag on): ask a guard "can you arrest someone for bribery?" and a farmer the same question. The guard
+should explain warrants and the two-day hearing; the farmer should know only that a guard needs a reason, and say so.

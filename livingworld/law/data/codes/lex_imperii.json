@@ -1,0 +1,10 @@
+{
+ "_about": "The base code for every hold that follows the Empire. Every offense in offenses.json applies except those marked edict_only, which a hold edict must add.",
+ "key": "lex_imperii",
+ "name": "the Lex Imperii, the Empire's law",
+ "allegiance": "imperial",
+ "base": null,
+ "include": "all",
+ "exclude": [],
+ "overrides": {}
+}
