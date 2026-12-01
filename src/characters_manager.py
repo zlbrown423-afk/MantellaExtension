@@ -100,6 +100,9 @@ class Characters:
     def set_nearby_npcs(self, nearby_npcs: list[dict[str, Any]] | None):
         self.__nearby_npcs = nearby_npcs if nearby_npcs else []
     
+    def get_nearby_npcs(self) -> list[dict[str, Any]]: # LIVINGWORLD PATCH: party command, followers nearby
+        return list(self.__nearby_npcs)
+
     def get_nearby_npc_names(self) -> list[str]:
         return [npc['name'] for npc in self.__nearby_npcs]
     
