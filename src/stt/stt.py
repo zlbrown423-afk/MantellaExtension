@@ -17,6 +17,7 @@ import threading
 from livingworld.perf.turn_timeline import TURN, SPEECH, PAUSE # LIVINGWORLD PATCH: turn timing
 from livingworld.audio import settings as lw_audio # LIVINGWORLD PATCH: mic capture layer (MANTELLA_LW_AUDIO_V2)
 from livingworld.audio import prompt_echo # LIVINGWORLD PATCH: drop Whisper's echo of the mic hint
+from livingworld.speech import quality as lw_speech_quality # LIVINGWORLD PATCH: speech normalization, STT confidence
 import time
 import os
 import wave
@@ -267,6 +268,8 @@ If you would prefer to run speech-to-text locally, please ensure the `Speech-to-
     def whisper_transcribe(self, audio: np.ndarray, prompt: str):
         if self.transcribe_model: # local model
             segments, _ = self.transcribe_model.transcribe(audio, task=self.task, language=self.language, beam_size=5, vad_filter=False, initial_prompt=prompt)
+            segments = list(segments) # LIVINGWORLD PATCH: read once, kept for the speech layer's confidence
+            lw_speech_quality.record_segments(segments) # LIVINGWORLD PATCH: Whisper's own confidence for this utterance
             result_text = ' '.join(segment.text for segment in segments)
             if utils.clean_text(result_text) in self.__ignore_list: # common phrases hallucinated by Whisper
                 return ''

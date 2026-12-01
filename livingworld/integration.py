@@ -81,6 +81,9 @@ from livingworld.perf.game_records import split_perf_records
 from livingworld.perf.monitor import PerfMonitor
 from livingworld.perf.stats import STATS as PERF
 from livingworld.store.conversation_log import ConversationLog
+from livingworld import speech as speech_flags
+from livingworld.speech import audit as speech_audit, normalize as speech_norm, quality as speech_quality, vocabulary as speech_vocab
+from livingworld.speech.layer import SpeechLayer, Turn as SpeechTurn
 from livingworld.store.timeline import resolve_load
 from livingworld.store.identity import (ActorIdentity, FormId, IdentityRegistry, VoiceBindingConflict,
                                         game_voice_changed)
@@ -243,6 +246,8 @@ class LivingWorld:
         self.cavalry_voice = enabled and cavalry_orders.enabled()   # "Mount up!" moves the riders (MANTELLA_LW_CAVALRY_VOICE=0 off)
         self._cavalry: cavalry_orders.CavalryVoice | None = None    # this conversation's spoken cavalry orders
         self.hearing = enabled and hearing.hearing_enabled()   # catch misheard speech (MANTELLA_LW_HEARING=0 turns off)
+        self.speech = enabled and speech_flags.speech_enabled()   # speech normalization + intent (MANTELLA_LW_SPEECH=0 turns off)
+        self._speech: SpeechLayer | None = None
         self.turn_back = enabled and turn_back.enabled()   # fewer "How about you?" (MANTELLA_LW_TURN_BACK=0 turns off)
         self._turn_back = turn_back.TurnBackTrimmer()   # who handed a question back, and when
         self.asr_hud = enabled and asr_hud.enabled()   # show what speech recognition heard (MANTELLA_LW_ASR_HUD=0 turns off)
@@ -625,6 +630,7 @@ class LivingWorld:
         self._duty_hud_sent = None
         self._lead_ask = None
         self._lead_learned = set()
+        self._speech = SpeechLayer(speech_audit.path_for(self.store.path), hearing_notes=self.hearing) if self.speech else None
         self._trips = trips.TripPlanner(here=str(getattr(context, "location", "") or "")) if self.trips else None
         self._undress = undress_words.UndressPlanner() if self.undress_prompt else None
         self._cavalry = cavalry_orders.CavalryVoice() if self.cavalry_voice else None
@@ -691,6 +697,8 @@ class LivingWorld:
             self._squad_npc(npc_id, text, context)
         self._npc_last = text
         self._last_npc_speaker = speaker.name
+        if self._speech is not None:
+            self._speech.heard_line(text)
 
     @_never_raises
     def player_line(self, text: str, context: Any) -> None:
@@ -701,6 +709,8 @@ class LivingWorld:
             return
         npc_id = self._npc_ids.get(player.ref_id) or self._register(player, context.game_days)
         hidden = debug_lines.is_debug(text)      # a test command: run it below, but nobody remembers it
+        if self._speech is not None and not hidden:
+            text = self._speech.heard_as(text)   # what the NPCs heard (the raw transcript is in the speech audit log)
         command = debug_lines.command_text(text) or text   # misheard "the bug guard re-in-state" -> "debug guard reinstate"
         if command != text:
             logger.log(23, f"Living World: heard '{text.strip()}' as the test command '{command}'")
@@ -983,6 +993,11 @@ class LivingWorld:
             if npcs:
                 rule = hearing.prompt_lines(npcs, player.name)
                 blocks.append(f"Hearing {player.name}:\n" + "\n".join(f"- {line}" for line in rule))
+        if self._speech is not None and self._speech.intents and player is not None:
+            npcs = [c.name for c in characters if not c.is_player_character]
+            rule = speech_vocab.prompt_lines(npcs, player.name)
+            if rule:
+                blocks.append(f"Words {player.name} uses:\n" + "\n".join(f"- {line}" for line in rule))
         if self.turn_back and player is not None:
             npcs = [c.name for c in characters if not c.is_player_character]
             if npcs:
@@ -1193,6 +1208,62 @@ class LivingWorld:
         lines = getattr(self, "_tone_hud", None) or []
         self._tone_hud = []
         return lines
+
+    @_never_raises
+    def normalize_speech(self, text: str, context: Any, from_mic: bool = True) -> SpeechTurn | None:
+        """The player's line, corrected from context, read for intent and checked for ambiguity
+        (livingworld/speech). None when off, or for an empty line; Mantella then uses the raw text."""
+        if self._speech is None or context is None or not text or not text.strip():
+            return None
+        chars = context.npcs_in_conversation.get_all_characters()
+        player = context.npcs_in_conversation.get_player_character()
+        people = [speech_norm.Person(c.name, {0: "male", 1: "female"}.get(getattr(c, "gender_raw", None)),
+                                     getattr(c, "bio", "") or "") for c in chars if not c.is_player_character]
+        ctx = speech_norm.SpeechContext(
+            player_name=player.name if player else "The player", people=people,
+            location=str(getattr(context, "location", "") or ""),
+            leads=[l.name for l in self._current_leads()] if self.leads else [],
+            objectives=self._speech_objectives(), terms=self._speech_terms(chars), from_mic=from_mic)
+        signal = speech_quality.latest() if from_mic else None
+        turn = self._speech.process(text, ctx, signal, {"conv_id": self.conv_id, "world": getattr(self, "_world_id", None),
+                                                        "game_days": getattr(context, "game_days", None)})
+        n = turn.normalized
+        if n.changed:
+            logger.log(23, f"Living World speech: heard '{n.raw}' as '{n.text}' (confidence {n.confidence}, "
+                           + "; ".join(c.reason for c in n.applied()) + ")")
+        if turn.verdict.clarify:
+            logger.log(23, "Living World speech: asking the player to clarify: " + "; ".join(turn.verdict.reasons))
+        return turn
+
+    def _speech_objectives(self) -> list[str]:
+        """Current objectives whose names help hear the player right: the guard duty in hand."""
+        try:
+            scene = self._guard_scene() if self.guard else None
+            if scene is None or scene.player_id is None or not duty_hud.enabled():
+                return []
+            obj = duty_hud.objective_for(self.store, scene.player_id, scene.now)
+            return [obj.text] if obj is not None and obj.text else []
+        except Exception:
+            return []
+
+    @staticmethod
+    def _speech_terms(chars: list) -> list[str]:
+        """Worn items, weapons and spells of everyone in the conversation."""
+        out: list[str] = []
+        for c in chars:
+            eq = getattr(c, "equipment", None)
+            if eq is None:
+                continue
+            for slot in ("body", "head", "hands", "feet", "amulet", "righthand", "lefthand", "spells"):
+                try:
+                    item = eq.get_item(slot)
+                except Exception:
+                    item = None
+                name = getattr(item, "name", None) if item is not None else None
+                for n in (name if isinstance(name, list) else [name]):
+                    if isinstance(n, str) and n.strip() and n not in out:
+                        out.append(n.strip())
+        return out[:40]
 
     @_never_raises
     def hearing_note(self, text: str, context: Any) -> str | None:
@@ -1693,7 +1764,13 @@ class LivingWorld:
 
     @_never_raises
     def filter_tool_actions(self, actions: list, messages: Any, characters: Any) -> list:
-        """Tool calls before they go to the game: AddToConversation only for people the player asked for."""
+        """Tool calls before they go to the game: consequential ones held while the player's order needs
+        clarifying (speech safeguard), and AddToConversation only for people the player asked for."""
+        if self._speech is not None and actions:
+            before = len(actions)
+            actions = self._speech.hold(actions)
+            if len(actions) < before:
+                logger.log(23, f"Living World speech: held {before - len(actions)} action(s) until the player's order is clear")
         if not self.asked_joins or not actions or not characters.contains_player_character():
             return actions
         from livingworld.dialogue.group import last_user_text

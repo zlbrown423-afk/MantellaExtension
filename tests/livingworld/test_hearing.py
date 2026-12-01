@@ -64,7 +64,8 @@ def test_rule_mentions_the_listener():
 
 
 # ---- in a conversation ----
-def test_prompt_holds_the_rule_and_the_line_carries_the_note(tmp_path):
+def test_prompt_holds_the_rule_and_the_line_carries_the_note(tmp_path, monkeypatch):
+    monkeypatch.setenv("MANTELLA_LW_SPEECH", "0")   # without speech normalization the words reach the NPC as heard
     llm = ScriptedLLM(replies=["Who are you?", "Thane, you say?"])
     with HeadlessSession(str(tmp_path), llm) as s:
         s.start([PLAYER, actors.gerdur()], game_days=2.0)
@@ -75,6 +76,18 @@ def test_prompt_holds_the_rule_and_the_line_carries_the_note(tmp_path):
         user = call.last_user_text
         assert '"stain of white run" may be "thane of Whiterun"' in user
         assert "As stain of white run, I need your help." in user   # the words themselves are kept
+
+
+def test_with_speech_normalization_the_npc_hears_the_corrected_line(tmp_path):
+    """livingworld/speech applies a sure correction; the raw words stay in the speech audit log."""
+    llm = ScriptedLLM(replies=["Who are you?", "Thane, you say?"])
+    with HeadlessSession(str(tmp_path), llm) as s:
+        s.start([PLAYER, actors.gerdur()], game_days=2.0)
+        s.continue_until_player_turn()
+        s.say("As stain of white run, I need your help.")
+        user = llm.dialogue_calls[-1].last_user_text
+        assert "As thane of Whiterun, I need your help." in user
+        assert "stain of white run" not in user
 
 
 def test_switched_off(tmp_path, monkeypatch):
