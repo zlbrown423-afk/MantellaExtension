@@ -71,3 +71,27 @@ def test_regard_softens_a_dislike():
     assert any("treats Torvar as the exception" in x for x in won)
     warming = U.lines("Olfina", "Torvar", u, serves=False, is_member=False, knows_player=True, att=att, reg=0.15)
     assert any("may be different from the rest" in x for x in warming)
+
+
+# ---- undercover (Dec 1 Riften audit, issue 6) ----
+
+def test_a_stranger_is_never_told_the_truth_about_the_disguise(tmp_path):
+    p = prompt(tmp_path, YSOLDA)
+    assert "does not serve" not in p and "In truth" not in p
+
+
+def test_a_follower_is_in_on_the_disguise(tmp_path):
+    from livingworld.integration import KEY_FOLLOWER
+    lydia = actors.actor("Lydia", 0x000A2C8E, 0x000A2C94, 1, "Nord", "FemaleEvenToned")
+    lydia[KEY_FOLLOWER] = True
+    p = prompt(tmp_path, lydia)
+    assert "the uniform is a disguise and Lydia is in on it" in p
+    assert "keeps up the cover" in p
+
+
+def test_undercover_switch_off(tmp_path, monkeypatch):
+    from livingworld.integration import KEY_FOLLOWER
+    monkeypatch.setenv(U.UNDERCOVER_ENV, "0")
+    lydia = actors.actor("Lydia", 0x000A2C8E, 0x000A2C94, 1, "Nord", "FemaleEvenToned")
+    lydia[KEY_FOLLOWER] = True
+    assert "in on it" not in prompt(tmp_path, lydia)

@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 from src import utils
 
-from livingworld.perception import formation, intoxication
+from livingworld.perception import contact as contact_intent, formation, intoxication
 from livingworld.perception.formation import Bond, MemoryDraft, Perception
 from livingworld.perception.records import (BadRecord, PerceptionRecord, grab_area, item_category, parse_record,
                                             status_for_rank)
@@ -138,6 +138,7 @@ class PerceptionPipeline:
                 continue
             people[npc_id] = ("witness", seen)
 
+        contact = contact_intent.classify(record) if record.type == "hit" else None
         outcome = Outcome(None, unseen=unseen)
         with self.store.transaction() as db:
             # the game's own relationship ranks seed relationship rows that do not exist yet
@@ -152,7 +153,8 @@ class PerceptionPipeline:
                 "INSERT INTO world_event (timeline_id, type, location, actors_json, payload_json, source, game_time,"
                 " game_key, real_time, duration_s, confidence) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (timeline, self._event_type(record), record.location,
-                 json.dumps([actor_id] + ([target_id] if target_id else [])), json.dumps(self._payload(record, unseen)),
+                 json.dumps([actor_id] + ([target_id] if target_id else [])),
+                 json.dumps({**self._payload(record, unseen), **(contact.payload() if contact else {})}),
                  "game", gt, record.key, datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ"),
                  record.duration_s, 1.0)).lastrowid
             outcome.event_id = event_id
@@ -165,7 +167,10 @@ class PerceptionPipeline:
             for npc_id, (role, seen) in people.items():
                 if self._is_player(db, npc_id):
                     continue   # the player keeps their own memories
-                draft = self._draft(db, record, role, seen, npc_id, actor_id, target_id)
+                if contact is not None and not contact.is_attack:
+                    draft = self._contact_draft(db, record, contact, role, seen, npc_id, actor_id, target_id, gt)
+                else:
+                    draft = self._draft(db, record, role, seen, npc_id, actor_id, target_id)
                 if draft is None:
                     continue
                 intoxication.hazy(draft, intoxication.drink_state(db, npc_id, gt).stage)
@@ -181,6 +186,9 @@ class PerceptionPipeline:
                 outcome.memories[npc_id] = mem_id
                 if draft.deltas_to_actor and npc_id != actor_id:
                     self._relationship_change(db, timeline, npc_id, actor_id, draft, mem_id, event_id, gt)
+        if contact is not None:
+            logger.log(23, f"Living World: hit {record.key} classed {contact.intent} ({contact.confidence}): "
+                           f"{'; '.join(contact.reasons)}")
         logger.log(23, f"Living World: stored {record.type} event {event_id} ({record.key}); memories for "
                        f"{len(outcome.memories)} NPC(s); did not perceive it: {', '.join(unseen) or 'nobody'}")
         return outcome
@@ -381,6 +389,23 @@ class PerceptionPipeline:
         if role == "actor":
             return formation.consume_for_actor(record)
         return formation.consume_for_witness(record, seen, self._bond(db, npc_id, actor_id))
+
+    @staticmethod
+    def _contact_draft(db, record: PerceptionRecord, contact, role: str, seen: Perception, npc_id: int,
+                       actor_id: int, target_id: int | None, gt: float) -> MemoryDraft | None:
+        """A hit that was not clearly an attack (perception/contact.py). Only an ambiguous one is remembered, as
+        what was seen without a verdict, once a day per person and pair: repeated bumps never add up."""
+        if contact.intent != contact_intent.AMBIGUOUS or role == "actor":
+            return None
+        recent = db.execute(
+            "SELECT 1 FROM memory m JOIN world_event e ON e.event_id = m.event_id"
+            " WHERE m.owner_id = ? AND m.superseded_by IS NULL AND e.type = 'violence'"
+            " AND json_extract(e.payload_json, '$.intent') = ? AND e.actors_json = ? AND m.occurred_gt > ?",
+            (npc_id, contact_intent.AMBIGUOUS, json.dumps([actor_id] + ([target_id] if target_id else [])),
+             gt - 1.0)).fetchone()
+        if recent:
+            return None
+        return formation.contact_for_target(record) if role == "target" else formation.contact_for_witness(record, seen)
 
     def _owner_id(self, name: str, actor_id: int) -> int | None:
         """The NPC the game named as a stolen item's owner, when we know them by that name."""

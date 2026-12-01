@@ -21,10 +21,12 @@ class ConversationLog:
             )
             return cur.lastrowid
 
-    def add_participant(self, conv_id: int, npc_id: int) -> bool:
-        """Add a participant; returns True if they were new to this conversation."""
+    def add_participant(self, conv_id: int, npc_id: int, from_start: bool = False) -> bool:
+        """Add a participant; returns True if they were new to this conversation. ``from_start``: a companion of the
+        player, who heard it all even when added late (memory/provenance.py)."""
         with self.store.transaction() as db:
-            seq = db.execute("SELECT COALESCE(MAX(seq), 0) FROM utterance WHERE conv_id = ?", (conv_id,)).fetchone()[0]
+            seq = 0 if from_start else \
+                db.execute("SELECT COALESCE(MAX(seq), 0) FROM utterance WHERE conv_id = ?", (conv_id,)).fetchone()[0]
             cur = db.execute(
                 "INSERT OR IGNORE INTO participant (conv_id, npc_id, joined_seq) VALUES (?,?,?)",
                 (conv_id, npc_id, seq),

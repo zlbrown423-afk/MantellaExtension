@@ -1348,6 +1348,38 @@ owns the map, timers and every soldier; Living World only mirrors it and never m
 - Events are `territory.<kind>` world events. Prompts get a short block only when the person knows something.
 - Sites: `territory/data/sites.json` (the 8 Whiterun camps). Test: "debug territory status|occupy|reinforce|clear|establish|tell [site]".
 
+## Memory integrity (Dec 1 Riften audit, migration 032)
+
+Memories should say what happened, opinions should follow evidence, and agreements should hold until someone says
+otherwise. Nothing here makes NPCs more agreeable; it makes them accurate.
+
+- **Contact intent** (`perception/contact.py`, off `MANTELLA_LW_CONTACT_INTENT=0`): a player hit carries what the game
+  saw (health before/after, weapon drawn, source, power/sneak/bash, follower, whether the victim turned on the
+  player, streak). Classified intentional / ambiguous / accidental / collision / defensive. Only intentional hits
+  become attacks, gossip and standing; an ambiguous one leaves a small "couldn't tell whether it was meant" memory
+  (once a day); a harmless follower bump leaves nothing. Old records without the fields stay ambiguous.
+- **Reclassify tool** (`python -m livingworld.perception.reclassify`): dry run by default; `--list` shows hits,
+  `<event_id> <intent> --note "..." --apply` hides the memories, knowledge and standing it caused (never deleted),
+  `--undo <id> --apply` restores them. Run on the live DB only with the user's say-so.
+- **Provenance** (`memory/provenance.py`, off `MANTELLA_LW_PROVENANCE=0`): something the NPC heard in person is not
+  stored or recalled as hearsay; a report of something said in the same conversation is rejected; a companion
+  (follower or squad) hears a conversation from its start even when Mantella adds them late.
+- **Common knowledge** (`social/data/riften.json`, off `MANTELLA_LW_COMMON_KNOWLEDGE=0`): what Mjoll and Aerin know
+  about Riften, the Flagon and the Guild, seeded once per save.
+- **Mission commitments** (`social/commitments.py`, off `MANTELLA_LW_COMMITMENTS=0`): agreed / objection / proposal /
+  accepted / rejected / withdrawn / done, from the extraction call already made, each on the line that said it.
+  The NPC may object, propose or pull out, but changing the objective means saying so and asking.
+- **Routine companion orders** (`memory/routine.py`, off `MANTELLA_LW_ROUTINE_FILTER=0`): follow / wait / dismiss /
+  mount / gear / formation orders are state, not memories, filtered before writing; a memory repeating a recent one
+  is skipped. Weighty exchanges (refusals on principle, coming along into danger, dismissal after betrayal) stay.
+- **Evidence rule** (`social/evidence.py`, off `MANTELLA_LW_EVIDENCE_RULE=0`): one event moves a standing by at most
+  0.25; a strong opinion needs two distinct events; a bystander not close to the victim records the hit without
+  "X is quick to violence".
+- **Undercover** (off `MANTELLA_LW_UNDERCOVER=0`): a follower or squad member knows a borrowed uniform is a disguise
+  and keeps the cover; strangers' prompts no longer say the truth at all.
+
+In-game checks (need the game): bump Lydia with a sheathed hand (no memory, no "punched" line); punch a stranger for
+real (attack memory as before); have Mjoll agree to scout the Ratway, then ask her later what she agreed to.
 ## Speech normalization and intent (`livingworld/speech/`)
 
 Between the speech-to-text transcript and the AI prompt, a light layer with no extra AI call (about 1-20 ms a

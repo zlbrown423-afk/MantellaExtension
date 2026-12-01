@@ -165,6 +165,7 @@ KEY_DUTY_HUD_TARGET_ID = "mantella_lw_duty_hud_target_id"  # int: map marker of 
 KEY_DUTY_HUD_TARGET_PLUGIN = "mantella_lw_duty_hud_target_plugin"
 # Sent by the Living World build of Mantella-Spell (guard careers): per actor, and in the context
 KEY_IS_GUARD = "mantella_lw_is_guard"            # actor: Actor.IsGuard()
+KEY_FOLLOWER = "mantella_lw_follower"            # actor: the player's follower (teammate or follower faction)
 KEY_CRIME_FACTION = "mantella_lw_crime_faction"  # actor: form ID of Actor.GetCrimeFaction()
 KEY_CRIME_PLUGIN = "mantella_lw_crime_plugin"    # actor: the plugin that faction comes from
 KEY_PLAYER_BOUNTY = "mantella_lw_player_bounty"  # actor: the player's crime gold in that faction
@@ -232,6 +233,7 @@ class LivingWorld:
         self.guard_debug = enabled and guard_debug_enabled()
         self._guard: dict[int, Guard] = {}          # id(store) -> guard careers for that world
         self._guard_facts: dict[str, GuardFacts] = {}   # Mantella's 6-digit ref id -> what the game said
+        self._followers: dict[str, bool] = {}           # Mantella's 6-digit ref id -> the player's follower right now
         self._thane_of: tuple[str, ...] = ()        # holds the game says the player is thane of
         self._guard_sent: set[int] = set()          # id(sentence) whose guard actions were handled
         self._guard_refreshed: int | None = None    # conv_id whose duties/probation were brought up to date
@@ -382,6 +384,8 @@ class LivingWorld:
                 self._ref_raw[identity.ref.mantella_id] = int(actor_json[comm_consts.KEY_ACTOR_REFID])
             except (KeyError, TypeError, ValueError):
                 pass
+            if KEY_FOLLOWER in actor_json:
+                self._followers[identity.ref.mantella_id] = bool(actor_json.get(KEY_FOLLOWER))
             if self.guard and KEY_IS_GUARD in actor_json:
                 faction = actor_json.get(KEY_CRIME_FACTION)
                 bounty = actor_json.get(KEY_PLAYER_BOUNTY)
@@ -962,6 +966,8 @@ class LivingWorld:
             if guard:
                 blocks.append(f"The guard, and {character.name}:\n" + "\n".join(f"- {line}" for line in guard))
             party = self._squad_lines(npc_id, character.name)
+            party += self._companion_lines(character, npc_id, party, player_id,
+                                           player.name if player is not None else "the player")
             if party:
                 blocks.append(f"The party, and {character.name}:\n" + "\n".join(f"- {line}" for line in party))
             charter = self._lordship_lines(npc_id, character.name, player_id,
@@ -1485,8 +1491,11 @@ class LivingWorld:
                 reg = uniform.regard(db, npc_id, player_id)
                 former = bool(member and u.org and guard_store.ended(db, player_id, u.org) is not None)
             att = uniform.attitude(u, name, row[0] if row else None, location)
+            me = next((c for c in self._context.npcs_in_conversation.get_all_characters()
+                       if self._npc_ids.get(c.ref_id) == npc_id), None)
+            in_on_it = bool(not serves and me is not None and uniform.in_on_it_enabled() and self.is_companion(me))
             return uniform.lines(name, player_name, u, serves=serves, is_member=member, knows_player=knows,
-                                 att=att, reg=reg, former=former)
+                                 att=att, reg=reg, former=former, in_on_it=in_on_it)
         except Exception:
             self.errors += 1
             logger.exception("Living World: could not add uniform lines; leaving them out")
@@ -1647,6 +1656,26 @@ class LivingWorld:
             self.errors += 1
             logger.exception("Living World: lordship prompt lines failed; carrying on")
             return []
+
+    def _companion_lines(self, character: Any, npc_id: int, squad_lines: list[str], player_id: int | None,
+                         player_name: str) -> list[str]:
+        """Following the player is a settled state, not news (memory/routine.py), and what they agreed to do with the
+        player (social/commitments.py)."""
+        out: list[str] = []
+        try:
+            from livingworld.memory import routine
+            if routine.enabled() and not squad_lines and self._followers.get(character.ref_id):
+                out.append(f"{character.name} is travelling with {player_name} as a companion. That is settled: "
+                           f"{character.name} does not ask again whether to come along, and takes plain orders to "
+                           f"follow, wait or mount up as ordinary.")
+            from livingworld.social import commitments
+            if commitments.enabled() and player_id is not None and self.store is not None:
+                with self.store.reading() as db:
+                    out += commitments.prompt_lines(db, npc_id, character.name, player_id, player_name)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not write the companion lines; leaving them out")
+        return out
 
     def _squad_lines(self, npc_id: int, name: str) -> list[str]:
         """For a member of the player's party (or someone just asked): who they walk with and how."""
@@ -3302,13 +3331,42 @@ class LivingWorld:
             self.errors += 1
             logger.exception("Living World: could not store a scene still running at the end of the conversation")
 
+    def is_companion(self, character: Any) -> bool:
+        """The player's follower (the game says so) or an active member of their squad: someone walking with the
+        player, who hears a conversation from its start even when Mantella adds them late (memory/provenance.py)."""
+        if character is None or getattr(character, "is_player_character", False):
+            return False
+        if self._followers.get(getattr(character, "ref_id", None)):
+            return True
+        if not self.squad or self.store is None:
+            return False
+        npc_id = self._npc_ids.get(getattr(character, "ref_id", None))
+        if npc_id is None:
+            return False
+        try:
+            with self.store.reading() as db:
+                squad = squad_service.squad_of(db, npc_id)
+                return squad is not None and any(m.npc_id == npc_id and m.status == "active"
+                                                 for m in squad_service.members(db, squad.squad_id))
+        except Exception:
+            logger.exception("Living World: could not read squad membership; treating as not a companion")
+            return False
+
+    def hears_whole_conversation(self, character: Any) -> bool:
+        """A companion (follower or squad member) heard the conversation from its start, even when Mantella added
+        them late (memory/provenance.py); everyone else hears only what was said while they were there."""
+        from livingworld.memory import provenance
+        return provenance.enabled() and self.is_companion(character)
+
     def _sync(self, context: Any) -> None:
         log = ConversationLog(self.store)
         now_present: set[int] = set()
+        from livingworld.memory import provenance
         for character in context.npcs_in_conversation.get_all_characters():
             npc_id = self._npc_ids.get(character.ref_id) or self._register(character, context.game_days)
             now_present.add(npc_id)
-            log.add_participant(self.conv_id, npc_id)
+            log.add_participant(self.conv_id, npc_id,
+                                from_start=provenance.enabled() and self.is_companion(character))
             if character.ref_id in self._fog_labels:
                 with self.store.transaction() as db:
                     fog_names.set_label(db, npc_id, self._fog_labels[character.ref_id])

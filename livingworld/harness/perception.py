@@ -139,10 +139,12 @@ def theft(thief_json: dict[str, Any], item: str, game_days: float, owner: str = 
 
 def hit(attacker_json: dict[str, Any], victim_json: dict[str, Any], game_days: float, weapon: str = "",
         via: str = "assault", location: str = "Riverwood", witnesses: list[str] | None = None,
-        key: str | None = None) -> str:
+        key: str | None = None, **contact: Any) -> str:
+    """``contact``: intent indicators a newer game build adds (hp0, hp1, drawn, src, team, vc, pre, streak, ...)."""
     parts = ["v=1", f"key={key or _key('hit')}", "type=hit", f"gt={game_days}", f"loc={location}",
              f"actor={actor_field(attacker_json)}", f"target={actor_field(victim_json)}", f"item={weapon}",
              f"via={via}", "trank=0"]
+    parts += [f"{k}={int(v) if isinstance(v, bool) else v}" for k, v in contact.items()]
     parts += [f"w={w}" for w in witnesses or []]
     return "|".join(parts)
 

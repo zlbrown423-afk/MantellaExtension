@@ -274,8 +274,10 @@ class GroupTurn:
                 if len(npcs) >= CROWD_NPCS:
                     prompt += CROWD_NOTE
                 prompt += notes.get(speaker.name, "")
+                # a companion walking with the player heard it all, even when Mantella added them late
+                companion = getattr(self.living_world, "hears_whole_conversation", lambda c: False)(speaker)
                 thread = thread_for(speaker, prompt, messages, config, this_turn,
-                                    heard_spans(characters, speaker.name, len(messages)))
+                                    None if companion else heard_spans(characters, speaker.name, len(messages)))
                 before = len(turn_queue.spoken)
                 started = time.perf_counter()
                 status, error = "ok", None
