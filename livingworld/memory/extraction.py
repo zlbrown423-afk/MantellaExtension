@@ -41,6 +41,7 @@ Rules:
 - Only record facts that were actually stated. Never guess. A question is not a fact.
 - "about" must be one of: {names}.
 - Facts {owner} states about themselves count too (about = said_by = {owner}).
+{routine_rule}
 - Memories are what {owner} would remember about this conversation, at most 3. Be specific: names, places,
   promises, plans, requests, what was agreed and how {owner} felt ("Titus promised to bring me timber tomorrow",
   not "we had a conversation"). Importance: 0.2 small talk, 0.5 useful, 0.8 something {owner} will not forget.
@@ -79,6 +80,7 @@ class ExtractionResult:
     facts_skipped: int = 0
     memories_added: int = 0
     diplomacy: int = 0          # diplomatic statements recorded (livingworld/diplomacy), scribe only
+    commitments: int = 0        # commitment steps written (social/commitments.py)
     rejected: list[str] = field(default_factory=list)
 
 
@@ -232,7 +234,12 @@ class Extractor:
 
         transcript = "\n".join(f"[{l.seq}] {l.speaker}: {l.text}" for l in heard)
         name_list = ", ".join(names.values())
-        system = SYSTEM_PROMPT.format(owner=owner, names=name_list)
+        from livingworld.memory import routine
+        from livingworld.social import commitments
+        system = SYSTEM_PROMPT.format(owner=owner, names=name_list,
+                                      routine_rule=routine.EXTRACTION_RULE if routine.enabled() else "")
+        if commitments.enabled() and any(is_player for _, _, is_player in people):
+            system += commitments.EXTRACTION_SECTION.format(owner=owner)
         scribe = not backfill and self._diplomacy_scribe(conv_id, owner_id, people, all_lines)
         if scribe:   # one NPC's call per political conversation also reads the politics (no extra AI call)
             from livingworld.diplomacy import extract as dip_extract
@@ -353,10 +360,19 @@ class Extractor:
                     db.execute("UPDATE knowledge SET superseded_by = ? WHERE know_id = ?", (cur.lastrowid, existing[0]))
                 result.facts_added += 1
 
+            from livingworld.memory import routine
             for memory in (data.get("memories") or [])[:3]:
                 text = str(memory.get("text") or memory.get("memory") or memory.get("content") or "").strip() if isinstance(memory, dict) else ""
                 if not text:
                     continue
+                if routine.enabled():
+                    # memory/routine.py: a plain follow/wait/dismiss is state, not a memory; a repeat is not new
+                    if routine.is_routine(text):
+                        result.rejected.append(f"routine companion mechanics, kept as state: {text}")
+                        continue
+                    if routine.repeats(db, owner_id, text, game_time):
+                        result.rejected.append(f"says what a recent memory already says: {text}")
+                        continue
                 duplicate = db.execute(
                     "SELECT 1 FROM memory m JOIN memory_source s ON s.mem_id = m.mem_id JOIN utterance u ON u.utt_id = s.utt_id"
                     " WHERE m.owner_id = ? AND m.content = ? AND u.conv_id = ?", (owner_id, text, conv_id)).fetchone()
@@ -375,6 +391,7 @@ class Extractor:
                 result.memories_added += 1
 
         self._apply_reports(conv_id, owner_id, data, by_seq, names, location, game_time, result)
+        self._apply_commitments(conv_id, owner_id, data, by_seq, game_time, result)
         for reason in result.rejected:
             logger.log(23, f"Living World: dropped a fact for {names[owner_id]}: {reason}")
         return result
@@ -430,6 +447,21 @@ class Extractor:
                 claims.hear(db, timeline, owner_id, said_by, claim, None, 1.0, magnitude, game_time,
                             utt_id=line.utt_id)
                 result.reports_added += 1
+
+    # ---- what the owner agreed to do with the player (social/commitments.py) ----
+    def _apply_commitments(self, conv_id: int, owner_id: int, data: dict[str, Any], by_seq: dict[int, Line],
+                           game_time: float, result: ExtractionResult) -> None:
+        from livingworld.social import commitments
+        items = data.get("commitments")
+        if not commitments.enabled() or not items:
+            return
+        with self.store.transaction() as db:
+            timeline = db.execute("SELECT timeline_id FROM conversation WHERE conv_id = ?", (conv_id,)).fetchone()[0]
+            player = db.execute("SELECT p.npc_id FROM participant p JOIN npc n ON n.npc_id = p.npc_id"
+                                " WHERE p.conv_id = ? AND n.is_player = 1 LIMIT 1", (conv_id,)).fetchone()
+            written = commitments.apply(db, timeline, owner_id, player[0] if player else None, items, by_seq, conv_id,
+                                        game_time, result.rejected)
+        result.commitments = written
 
     def _is_child(self, npc_id: int) -> bool:
         from livingworld.store.minors import is_child

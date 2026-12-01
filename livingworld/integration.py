@@ -949,6 +949,8 @@ class LivingWorld:
             if guard:
                 blocks.append(f"The guard, and {character.name}:\n" + "\n".join(f"- {line}" for line in guard))
             party = self._squad_lines(npc_id, character.name)
+            party += self._companion_lines(character, npc_id, party, player_id,
+                                           player.name if player is not None else "the player")
             if party:
                 blocks.append(f"The party, and {character.name}:\n" + "\n".join(f"- {line}" for line in party))
             charter = self._lordship_lines(npc_id, character.name, player_id,
@@ -1573,6 +1575,26 @@ class LivingWorld:
             self.errors += 1
             logger.exception("Living World: lordship prompt lines failed; carrying on")
             return []
+
+    def _companion_lines(self, character: Any, npc_id: int, squad_lines: list[str], player_id: int | None,
+                         player_name: str) -> list[str]:
+        """Following the player is a settled state, not news (memory/routine.py), and what they agreed to do with the
+        player (social/commitments.py)."""
+        out: list[str] = []
+        try:
+            from livingworld.memory import routine
+            if routine.enabled() and not squad_lines and self._followers.get(character.ref_id):
+                out.append(f"{character.name} is travelling with {player_name} as a companion. That is settled: "
+                           f"{character.name} does not ask again whether to come along, and takes plain orders to "
+                           f"follow, wait or mount up as ordinary.")
+            from livingworld.social import commitments
+            if commitments.enabled() and player_id is not None and self.store is not None:
+                with self.store.reading() as db:
+                    out += commitments.prompt_lines(db, npc_id, character.name, player_id, player_name)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not write the companion lines; leaving them out")
+        return out
 
     def _squad_lines(self, npc_id: int, name: str) -> list[str]:
         """For a member of the player's party (or someone just asked): who they walk with and how."""

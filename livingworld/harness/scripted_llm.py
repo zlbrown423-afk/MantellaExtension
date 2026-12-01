@@ -228,6 +228,7 @@ class ScriptedExtraction:
     raw_facts: list[dict[str, Any]] = field(default_factory=list)  # passed through unchecked
     reports: list[dict[str, Any]] = field(default_factory=list)    # passed through unchecked
     diplomacy: list[dict[str, Any]] = field(default_factory=list)  # livingworld/diplomacy items ("phrase" finds the line)
+    commitments: list[dict[str, Any]] = field(default_factory=list)  # social/commitments.py items ("phrase" finds the line)
 
     def reply(self, transcript: str) -> str:
         facts = list(self.raw_facts)
@@ -262,7 +263,20 @@ class ScriptedExtraction:
                         item.setdefault("said_by", m.group(2))
                         break
             diplomacy.append(item)
+        commitments = []
+        for item in self.commitments:
+            item = dict(item)
+            phrase = item.pop("phrase", None)
+            if phrase:
+                for line in transcript.splitlines():
+                    m = re.match(r"\[(\d+)\] ([^:]+): (.*)", line)
+                    if m and phrase.lower() in m.group(3).lower():
+                        item.setdefault("line", int(m.group(1)))
+                        break
+            commitments.append(item)
         out = {"facts": facts, "memories": [{"text": t, "importance": 0.6} for t in self.memories], "reports": reports}
         if diplomacy:
             out["diplomacy"] = diplomacy
+        if commitments:
+            out["commitments"] = commitments
         return json.dumps(out)
