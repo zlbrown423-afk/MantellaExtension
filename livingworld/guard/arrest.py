@@ -28,6 +28,7 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass, field
@@ -35,6 +36,8 @@ from importlib import resources
 
 from livingworld.guard import orgs as O, store as S
 from livingworld.work import tasks as T
+
+logger = logging.getLogger("livingworld.guard.arrest")
 
 ENV = "MANTELLA_LW_GUARD_ARRESTS"
 SUBMIT, ARGUE, FLEE, FIGHT = "submit", "argue", "flee", "fight"
@@ -224,6 +227,12 @@ def evidence(db, org: O.Org, svc: S.Service, npc_id: int, name: str, now: float)
         what = f"stole {p.get('item') or 'something'}" if charge == "theft" else "attacked someone"
         out.append(Evidence(charge, f"{what} at {r['location'] or 'a place nearby'}"
                             + (f", seen by {DU._name(db, svc.member_id)}" if saw else ""), 0.9 if saw else 0.6))
+    try:   # investigations in this hold that identify them (livingworld/evidence; MANTELLA_LW_EVIDENCE=0 off)
+        from livingworld.evidence import bridge
+        for offense, why, strength, _ in bridge.arrest_grounds(db, org.hold, npc_id):
+            out.append(Evidence(offense, why, strength))
+    except Exception:
+        logger.exception("Living World: could not read investigations for an arrest; carrying on")
     return out
 
 

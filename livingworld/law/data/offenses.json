@@ -1,0 +1,1288 @@
+{
+ "_about": "Offences and their elements, shared by the evidence layer (evidence/standards.py reads key, name and elements) and the legal layer (law/code.py reads everything). Each element has one facet: event (it happened), identity (who), intent (why, knowingly), responsibility (their act is what caused it, or it was unlawful). Severity S1-S5 sets the forum and the sentence band; penalties are ranges the sentencing rules choose inside; which offences apply where is set by codes/*.json. Military offences go to a military tribunal. No offence carries death: the project rules out off-screen deaths of named NPCs. An element marked aggravating_only is not needed to convict.",
+ "version": 2,
+ "severity": {
+  "S1": {
+   "name": "petty",
+   "forum": "magistrate",
+   "arrest_without_warrant": "caught_in_the_act",
+   "band": "fine up to 100 gold, or a reprimand"
+  },
+  "S2": {
+   "name": "minor",
+   "forum": "magistrate",
+   "arrest_without_warrant": "caught_in_the_act_or_firsthand_witness",
+   "band": "fine, restitution, up to 10 days"
+  },
+  "S3": {
+   "name": "serious",
+   "forum": "hold_court",
+   "arrest_without_warrant": "caught_in_the_act",
+   "band": "7 to 60 days, restitution, removal from office"
+  },
+  "S4": {
+   "name": "grave",
+   "forum": "hold_court",
+   "arrest_without_warrant": "never",
+   "band": "60 to 365 days, banishment, forfeiture"
+  },
+  "S5": {
+   "name": "high",
+   "forum": "hold_court",
+   "review": "jarl",
+   "arrest_without_warrant": "never",
+   "band": "life imprisonment or banishment, on paper; no executions"
+  }
+ },
+ "categories": {
+  "assault_and_murder": "Assault and murder",
+  "theft_and_burglary": "Theft and burglary",
+  "fraud_and_extortion": "Fraud and extortion",
+  "bribery_and_corruption": "Bribery and corruption",
+  "abuse_of_authority": "Abuse of public authority",
+  "unlawful_detention": "Unlawful detention",
+  "intimidation_and_coercion": "Intimidation and coercion",
+  "conspiracy": "Conspiracy",
+  "obstruction_of_justice": "Obstruction of justice",
+  "organized_crime": "Organised criminal activity",
+  "treason_and_military": "Treason and military offenses"
+ },
+ "offenses": {
+  "assault": {
+   "name": "Assault",
+   "category": "assault_and_murder",
+   "severity": "S2",
+   "elements": [
+    {
+     "key": "harm",
+     "facet": "event",
+     "label": "someone was struck or hurt"
+    },
+    {
+     "key": "assailant",
+     "facet": "identity",
+     "label": "the accused did it"
+    },
+    {
+     "key": "deliberate",
+     "facet": "intent",
+     "label": "it was done on purpose, or recklessly"
+    },
+    {
+     "key": "unjustified",
+     "facet": "responsibility",
+     "label": "it was not self-defence, lawful force or an accident"
+    }
+   ],
+   "defenses": [
+    "self_defence",
+    "lawful_force",
+    "accident"
+   ],
+   "penalties": {
+    "fine": [
+     50,
+     500
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     0,
+     10
+    ]
+   },
+   "public": "striking or hurting someone without cause"
+  },
+  "aggravated_assault": {
+   "name": "Aggravated assault",
+   "category": "assault_and_murder",
+   "severity": "S4",
+   "elements": [
+    {
+     "key": "harm",
+     "facet": "event",
+     "label": "someone was struck or hurt"
+    },
+    {
+     "key": "weapon_or_injury",
+     "facet": "event",
+     "label": "a weapon or spell was used, or the injury was serious"
+    },
+    {
+     "key": "assailant",
+     "facet": "identity",
+     "label": "the accused did it"
+    },
+    {
+     "key": "deliberate",
+     "facet": "intent",
+     "label": "it was done on purpose"
+    },
+    {
+     "key": "unjustified",
+     "facet": "responsibility",
+     "label": "it was not self-defence or lawful force"
+    }
+   ],
+   "defenses": [
+    "self_defence",
+    "lawful_force"
+   ],
+   "penalties": {
+    "fine": [
+     200,
+     2000
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     60,
+     365
+    ],
+    "banishment": true
+   },
+   "public": "attacking someone with a weapon, or wounding them badly",
+   "lesser_included": [
+    "assault"
+   ]
+  },
+  "manslaughter": {
+   "name": "Manslaughter",
+   "category": "assault_and_murder",
+   "severity": "S4",
+   "elements": [
+    {
+     "key": "death",
+     "facet": "event",
+     "label": "a person died"
+    },
+    {
+     "key": "killer",
+     "facet": "identity",
+     "label": "the accused caused the death"
+    },
+    {
+     "key": "reckless",
+     "facet": "intent",
+     "label": "the accused acted recklessly, or in a fight, without meaning to kill"
+    },
+    {
+     "key": "unjustified",
+     "facet": "responsibility",
+     "label": "it was not self-defence or lawful force"
+    }
+   ],
+   "defenses": [
+    "self_defence",
+    "lawful_force",
+    "accident"
+   ],
+   "penalties": {
+    "fine": [
+     500,
+     3000
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     60,
+     365
+    ],
+    "banishment": true
+   },
+   "public": "killing someone without meaning to, through recklessness or a brawl"
+  },
+  "murder": {
+   "name": "Murder",
+   "category": "assault_and_murder",
+   "severity": "S5",
+   "elements": [
+    {
+     "key": "death",
+     "facet": "event",
+     "label": "someone was killed"
+    },
+    {
+     "key": "killer",
+     "facet": "identity",
+     "label": "who killed them"
+    },
+    {
+     "key": "intent_to_kill",
+     "facet": "intent",
+     "label": "meant to kill or cause grave harm"
+    },
+    {
+     "key": "unlawful",
+     "facet": "responsibility",
+     "label": "not lawful force or self-defence"
+    }
+   ],
+   "defenses": [
+    "self_defence",
+    "lawful_force"
+   ],
+   "penalties": {
+    "fine": [
+     1000,
+     10000
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     365,
+     null
+    ],
+    "banishment": true,
+    "life": true
+   },
+   "public": "killing someone on purpose",
+   "lesser_included": [
+    "manslaughter"
+   ]
+  },
+  "theft": {
+   "name": "Theft",
+   "category": "theft_and_burglary",
+   "severity": "S2",
+   "elements": [
+    {
+     "key": "taking",
+     "facet": "event",
+     "label": "something was taken"
+    },
+    {
+     "key": "taker",
+     "facet": "identity",
+     "label": "who took it"
+    },
+    {
+     "key": "intent_to_deprive",
+     "facet": "intent",
+     "label": "meant to keep it from its owner"
+    },
+    {
+     "key": "without_consent",
+     "facet": "responsibility",
+     "label": "the owner had not agreed"
+    }
+   ],
+   "defenses": [
+    "claim_of_right",
+    "borrowed_with_leave"
+   ],
+   "penalties": {
+    "fine": [
+     20,
+     500
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     0,
+     10
+    ]
+   },
+   "public": "taking what belongs to someone else",
+   "escalate": {
+    "value_at_least": 500,
+    "severity": "S3"
+   }
+  },
+  "burglary": {
+   "name": "Burglary",
+   "category": "theft_and_burglary",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "entry",
+     "facet": "event",
+     "label": "the accused entered a home, shop or locked place without leave"
+    },
+    {
+     "key": "burglar",
+     "facet": "identity",
+     "label": "the accused was the one who entered"
+    },
+    {
+     "key": "intent_to_steal",
+     "facet": "intent",
+     "label": "they went in to steal"
+    }
+   ],
+   "defenses": [
+    "leave_given"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     1000
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     7,
+     60
+    ]
+   },
+   "public": "breaking into a home or shop to steal",
+   "lesser_included": [
+    "theft",
+    "trespass"
+   ]
+  },
+  "receiving_stolen": {
+   "name": "Receiving stolen goods",
+   "category": "theft_and_burglary",
+   "severity": "S2",
+   "elements": [
+    {
+     "key": "holding",
+     "facet": "event",
+     "label": "the accused held, bought or sold stolen goods"
+    },
+    {
+     "key": "holder",
+     "facet": "identity",
+     "label": "the goods were in the accused's hands or trade"
+    },
+    {
+     "key": "knew_stolen",
+     "facet": "intent",
+     "label": "the accused knew they were stolen"
+    }
+   ],
+   "defenses": [
+    "good_faith_purchase"
+   ],
+   "penalties": {
+    "fine": [
+     50,
+     1000
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     0,
+     10
+    ],
+    "forfeiture": true
+   },
+   "public": "buying or selling what you know was stolen"
+  },
+  "fraud": {
+   "name": "Fraud",
+   "category": "fraud_and_extortion",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "false_statement",
+     "facet": "event",
+     "label": "a false statement, forged paper or false weight was used"
+    },
+    {
+     "key": "deceiver",
+     "facet": "identity",
+     "label": "the accused made it"
+    },
+    {
+     "key": "knew_false",
+     "facet": "intent",
+     "label": "the accused knew it was false"
+    },
+    {
+     "key": "gain_or_loss",
+     "facet": "responsibility",
+     "label": "someone lost, or the accused gained, because of it"
+    }
+   ],
+   "defenses": [
+    "honest_mistake"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     2000
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     7,
+     60
+    ]
+   },
+   "public": "cheating people with lies, forged papers or false weights"
+  },
+  "extortion": {
+   "name": "Extortion",
+   "category": "fraud_and_extortion",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "demand",
+     "facet": "event",
+     "label": "money, goods or a favour was demanded"
+    },
+    {
+     "key": "threat",
+     "facet": "event",
+     "label": "the demand came with a threat of harm, loss or exposure"
+    },
+    {
+     "key": "extorter",
+     "facet": "identity",
+     "label": "the accused made the demand, or had it made"
+    },
+    {
+     "key": "to_gain",
+     "facet": "intent",
+     "label": "the accused meant to gain from it"
+    }
+   ],
+   "defenses": [
+    "lawful_debt"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     2000
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     7,
+     60
+    ]
+   },
+   "public": "demanding money with threats",
+   "lesser_included": [
+    "intimidation"
+   ]
+  },
+  "bribery": {
+   "name": "Bribery",
+   "category": "bribery_and_corruption",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "payment",
+     "facet": "event",
+     "label": "a payment or promise of payment"
+    },
+    {
+     "key": "payer_and_official",
+     "facet": "identity",
+     "label": "who paid and which official"
+    },
+    {
+     "key": "improper_purpose",
+     "facet": "intent",
+     "label": "meant to buy an official's conduct"
+    },
+    {
+     "key": "official_act",
+     "facet": "responsibility",
+     "label": "tied to an official act or omission"
+    }
+   ],
+   "defenses": [
+    "lawful_fee",
+    "gift_without_purpose",
+    "duress"
+   ],
+   "penalties": {
+    "fine": [
+     200,
+     2000
+    ],
+    "imprisonment_days": [
+     7,
+     60
+    ],
+    "removal_from_office": "mandatory"
+   },
+   "public": "paying an official to bend their duty, or taking such a payment",
+   "note": "Both the payer and the official can be charged. All four elements are needed, as the evidence layer reviews them."
+  },
+  "misconduct_in_office": {
+   "name": "Misconduct in office",
+   "category": "bribery_and_corruption",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "office",
+     "facet": "identity",
+     "label": "the accused held a public office or duty"
+    },
+    {
+     "key": "duty_breached",
+     "facet": "event",
+     "label": "the accused failed in or broke that duty"
+    },
+    {
+     "key": "wilful",
+     "facet": "intent",
+     "label": "they did it knowingly, not by honest error"
+    }
+   ],
+   "defenses": [
+    "honest_error",
+    "superior_order"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     1000
+    ],
+    "imprisonment_days": [
+     0,
+     30
+    ],
+    "removal_from_office": "possible"
+   },
+   "public": "an official knowingly failing in their duty",
+   "requires_office": true
+  },
+  "abuse_of_authority": {
+   "name": "Abuse of authority",
+   "category": "abuse_of_authority",
+   "severity": "S4",
+   "elements": [
+    {
+     "key": "unlawful_act",
+     "facet": "event",
+     "label": "an official did something unlawful"
+    },
+    {
+     "key": "official",
+     "facet": "identity",
+     "label": "which official"
+    },
+    {
+     "key": "improper_purpose",
+     "facet": "intent",
+     "label": "for an improper purpose"
+    },
+    {
+     "key": "direction",
+     "facet": "responsibility",
+     "label": "who directed it"
+    }
+   ],
+   "defenses": [
+    "lawful_order",
+    "honest_error"
+   ],
+   "penalties": {
+    "fine": [
+     500,
+     5000
+    ],
+    "imprisonment_days": [
+     60,
+     365
+    ],
+    "removal_from_office": "mandatory",
+    "banishment": true
+   },
+   "public": "using a public office for private gain or to hurt people",
+   "lesser_included": [
+    "misconduct_in_office"
+   ],
+   "note": "A private person who directs an official's unlawful act can be charged; the direction element must itself be proven. Power or wealth is not proof of direction."
+  },
+  "unlawful_detention": {
+   "name": "Unlawful detention",
+   "category": "unlawful_detention",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "detention",
+     "facet": "event",
+     "label": "a person was held against their will"
+    },
+    {
+     "key": "detainer",
+     "facet": "identity",
+     "label": "the accused held them, or ordered it"
+    },
+    {
+     "key": "no_lawful_ground",
+     "facet": "responsibility",
+     "label": "there was no warrant and no caught-in-the-act ground, or they were held past the hearing deadline"
+    },
+    {
+     "key": "knowingly",
+     "facet": "intent",
+     "label": "the accused knew there was no lawful ground"
+    }
+   ],
+   "defenses": [
+    "warrant",
+    "caught_in_the_act",
+    "honest_belief"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     1000
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     7,
+     60
+    ],
+    "removal_from_office": "possible"
+   },
+   "public": "holding someone without lawful reason, guards included"
+  },
+  "intimidation": {
+   "name": "Intimidation",
+   "category": "intimidation_and_coercion",
+   "severity": "S2",
+   "elements": [
+    {
+     "key": "threat",
+     "facet": "event",
+     "label": "a threat of harm was made"
+    },
+    {
+     "key": "threatener",
+     "facet": "identity",
+     "label": "who made or ordered it"
+    },
+    {
+     "key": "coercive_aim",
+     "facet": "intent",
+     "label": "meant to force someone's conduct"
+    },
+    {
+     "key": "victim",
+     "facet": "responsibility",
+     "label": "who it was aimed at, and that it reached them"
+    }
+   ],
+   "defenses": [
+    "jest",
+    "lawful_warning"
+   ],
+   "penalties": {
+    "fine": [
+     50,
+     500
+    ],
+    "imprisonment_days": [
+     0,
+     10
+    ]
+   },
+   "public": "threatening people to make them do something or keep quiet"
+  },
+  "coercion": {
+   "name": "Coercion",
+   "category": "intimidation_and_coercion",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "threat",
+     "facet": "event",
+     "label": "a threat of harm was made"
+    },
+    {
+     "key": "threatener",
+     "facet": "identity",
+     "label": "it was made by the accused, or on their order"
+    },
+    {
+     "key": "to_compel",
+     "facet": "intent",
+     "label": "it was meant to make the victim act, or keep silent"
+    },
+    {
+     "key": "harm_done",
+     "facet": "responsibility",
+     "label": "the victim did act, or suffered harm or loss, because of it"
+    }
+   ],
+   "defenses": [
+    "lawful_warning"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     1500
+    ],
+    "restitution": true,
+    "imprisonment_days": [
+     7,
+     60
+    ]
+   },
+   "public": "forcing someone by threats, so that they gave way or lost by it",
+   "lesser_included": [
+    "intimidation"
+   ]
+  },
+  "conspiracy": {
+   "name": "Conspiracy",
+   "category": "conspiracy",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "agreement",
+     "facet": "event",
+     "label": "two or more people agreed together"
+    },
+    {
+     "key": "parties",
+     "facet": "identity",
+     "label": "the accused was one of them"
+    },
+    {
+     "key": "target_offense",
+     "facet": "intent",
+     "label": "the agreement was to commit a named offense"
+    },
+    {
+     "key": "overt_act",
+     "facet": "responsibility",
+     "label": "one of them did something to carry it out"
+    }
+   ],
+   "defenses": [
+    "withdrawal"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     2000
+    ],
+    "imprisonment_days": [
+     7,
+     60
+    ]
+   },
+   "public": "plotting with others to commit a crime",
+   "severity_from_target": true,
+   "note": "Severity follows the target offense, one class lower, never below S2. A report that someone 'works for' the accused is not an agreement."
+  },
+  "obstruction": {
+   "name": "Obstruction of justice",
+   "category": "obstruction_of_justice",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "act",
+     "facet": "event",
+     "label": "a witness was threatened or paid off, an exhibit hidden or destroyed, or a false report made"
+    },
+    {
+     "key": "obstructer",
+     "facet": "identity",
+     "label": "the accused did it, or had it done"
+    },
+    {
+     "key": "proceeding",
+     "facet": "event",
+     "label": "an investigation or case existed, or was expected"
+    },
+    {
+     "key": "to_impede",
+     "facet": "intent",
+     "label": "it was meant to stop or mislead justice"
+    }
+   ],
+   "defenses": [],
+   "penalties": {
+    "fine": [
+     100,
+     2000
+    ],
+    "imprisonment_days": [
+     7,
+     60
+    ],
+    "removal_from_office": "possible"
+   },
+   "public": "getting in the way of justice: silencing witnesses, hiding evidence"
+  },
+  "perjury": {
+   "name": "Perjury",
+   "category": "obstruction_of_justice",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "false_testimony",
+     "facet": "event",
+     "label": "false testimony was given at a hearing or to an investigator"
+    },
+    {
+     "key": "witness",
+     "facet": "identity",
+     "label": "the accused gave it"
+    },
+    {
+     "key": "knew_false",
+     "facet": "intent",
+     "label": "the accused knew it was false"
+    }
+   ],
+   "defenses": [
+    "honest_mistake"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     1000
+    ],
+    "imprisonment_days": [
+     7,
+     60
+    ]
+   },
+   "public": "lying to the court or to an investigator"
+  },
+  "fabricating_evidence": {
+   "name": "Fabricating evidence",
+   "category": "obstruction_of_justice",
+   "severity": "S4",
+   "elements": [
+    {
+     "key": "fabricated",
+     "facet": "event",
+     "label": "an exhibit was forged, planted or altered"
+    },
+    {
+     "key": "fabricator",
+     "facet": "identity",
+     "label": "the accused did it, or had it done"
+    },
+    {
+     "key": "to_mislead",
+     "facet": "intent",
+     "label": "it was meant to mislead an investigation or court"
+    }
+   ],
+   "defenses": [],
+   "penalties": {
+    "fine": [
+     500,
+     3000
+    ],
+    "imprisonment_days": [
+     60,
+     365
+    ],
+    "removal_from_office": "mandatory"
+   },
+   "public": "forging or planting evidence"
+  },
+  "organized_crime": {
+   "name": "Organised criminal activity",
+   "category": "organized_crime",
+   "severity": "S4",
+   "elements": [
+    {
+     "key": "group",
+     "facet": "event",
+     "label": "an organised group exists that commits crimes"
+    },
+    {
+     "key": "role",
+     "facet": "identity",
+     "label": "the accused directs it or takes part in it"
+    },
+    {
+     "key": "predicate_offenses",
+     "facet": "event",
+     "label": "the group committed at least two offenses already proven by a court or finding"
+    },
+    {
+     "key": "for_group",
+     "facet": "intent",
+     "label": "the accused acted for the group's benefit"
+    }
+   ],
+   "defenses": [],
+   "penalties": {
+    "fine": [
+     1000,
+     10000
+    ],
+    "imprisonment_days": [
+     60,
+     365
+    ],
+    "banishment": true,
+    "forfeiture": true
+   },
+   "public": "running or serving a criminal gang",
+   "needs_findings": 2,
+   "note": "Needs two separate proven offenses by the group. A reputation, however widespread, is not a finding."
+  },
+  "treason": {
+   "name": "Treason",
+   "category": "treason_and_military",
+   "severity": "S5",
+   "elements": [
+    {
+     "key": "allegiance",
+     "facet": "identity",
+     "label": "the accused owed allegiance to the hold's lawful ruler"
+    },
+    {
+     "key": "aid_or_plot",
+     "facet": "event",
+     "label": "the accused aided the ruler's enemies or plotted against the ruler"
+    },
+    {
+     "key": "intent_to_betray",
+     "facet": "intent",
+     "label": "the accused meant to betray"
+    }
+   ],
+   "defenses": [
+    "duress"
+   ],
+   "penalties": {
+    "fine": [
+     1000,
+     10000
+    ],
+    "imprisonment_days": [
+     365,
+     null
+    ],
+    "banishment": true,
+    "forfeiture": true,
+    "life": true
+   },
+   "public": "betraying the Jarl or the realm to its enemies"
+  },
+  "desertion": {
+   "name": "Desertion",
+   "category": "treason_and_military",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "service",
+     "facet": "identity",
+     "label": "the accused was in military or guard service"
+    },
+    {
+     "key": "left_post",
+     "facet": "event",
+     "label": "they left their post or unit without leave"
+    },
+    {
+     "key": "not_return",
+     "facet": "intent",
+     "label": "they meant not to come back"
+    }
+   ],
+   "defenses": [],
+   "penalties": {
+    "fine": [
+     50,
+     1000
+    ],
+    "imprisonment_days": [
+     0,
+     60
+    ],
+    "removal_from_office": "mandatory"
+   },
+   "public": "leaving the guard or army without leave",
+   "military": true
+  },
+  "dereliction": {
+   "name": "Dereliction of duty",
+   "category": "treason_and_military",
+   "severity": "S2",
+   "elements": [
+    {
+     "key": "service",
+     "facet": "identity",
+     "label": "the accused was in military or guard service"
+    },
+    {
+     "key": "duty_neglected",
+     "facet": "event",
+     "label": "a duty given to them was not done"
+    },
+    {
+     "key": "wilful_or_negligent",
+     "facet": "intent",
+     "label": "through wilful neglect, not misfortune"
+    }
+   ],
+   "defenses": [],
+   "penalties": {
+    "fine": [
+     50,
+     1000
+    ],
+    "imprisonment_days": [
+     0,
+     60
+    ],
+    "removal_from_office": "possible"
+   },
+   "public": "a soldier or guard neglecting their duty",
+   "military": true
+  },
+  "insubordination": {
+   "name": "Insubordination",
+   "category": "treason_and_military",
+   "severity": "S2",
+   "elements": [
+    {
+     "key": "service",
+     "facet": "identity",
+     "label": "the accused was in military or guard service"
+    },
+    {
+     "key": "lawful_order",
+     "facet": "event",
+     "label": "a lawful order was given to them by a superior"
+    },
+    {
+     "key": "refused",
+     "facet": "intent",
+     "label": "they knowingly refused or defied it"
+    }
+   ],
+   "defenses": [
+    "unlawful_order"
+   ],
+   "penalties": {
+    "fine": [
+     50,
+     1000
+    ],
+    "imprisonment_days": [
+     0,
+     60
+    ],
+    "removal_from_office": "possible"
+   },
+   "public": "a soldier or guard defying a lawful order",
+   "military": true
+  },
+  "mutiny": {
+   "name": "Mutiny",
+   "category": "treason_and_military",
+   "severity": "S5",
+   "elements": [
+    {
+     "key": "service",
+     "facet": "identity",
+     "label": "the accused was in military or guard service"
+    },
+    {
+     "key": "rising",
+     "facet": "event",
+     "label": "several in service refused orders together, or rose against command"
+    },
+    {
+     "key": "against_command",
+     "facet": "intent",
+     "label": "they meant to overthrow or defy their command"
+    }
+   ],
+   "defenses": [
+    "unlawful_order"
+   ],
+   "penalties": {
+    "fine": [
+     50,
+     1000
+    ],
+    "imprisonment_days": [
+     365,
+     null
+    ],
+    "removal_from_office": "mandatory"
+   },
+   "public": "soldiers rising against their commanders",
+   "military": true
+  },
+  "trespass": {
+   "name": "Trespass",
+   "category": "theft_and_burglary",
+   "severity": "S1",
+   "elements": [
+    {
+     "key": "entry",
+     "facet": "event",
+     "label": "the accused was somewhere forbidden to them"
+    },
+    {
+     "key": "trespasser",
+     "facet": "identity",
+     "label": "the accused was the one there"
+    },
+    {
+     "key": "knew_forbidden",
+     "facet": "intent",
+     "label": "they knew it was forbidden"
+    }
+   ],
+   "defenses": [
+    "leave_given"
+   ],
+   "penalties": {
+    "fine": [
+     10,
+     100
+    ]
+   },
+   "public": "going where you are forbidden"
+  },
+  "brawling": {
+   "name": "Public brawling",
+   "category": "assault_and_murder",
+   "severity": "S1",
+   "elements": [
+    {
+     "key": "fight",
+     "facet": "event",
+     "label": "a fist fight broke out in a public place"
+    },
+    {
+     "key": "brawler",
+     "facet": "identity",
+     "label": "the accused fought in it"
+    },
+    {
+     "key": "willing",
+     "facet": "intent",
+     "label": "they joined it willingly, not only to defend themselves"
+    }
+   ],
+   "defenses": [
+    "self_defence"
+   ],
+   "penalties": {
+    "fine": [
+     10,
+     100
+    ],
+    "imprisonment_days": [
+     0,
+     1
+    ]
+   },
+   "public": "fist fights in the street or tavern"
+  },
+  "smuggling": {
+   "name": "Smuggling",
+   "category": "fraud_and_extortion",
+   "severity": "S2",
+   "elements": [
+    {
+     "key": "goods",
+     "facet": "event",
+     "label": "goods were brought in or out past the docks or gates without paying the dues"
+    },
+    {
+     "key": "smuggler",
+     "facet": "identity",
+     "label": "the accused brought them, or had them brought"
+    },
+    {
+     "key": "knowingly",
+     "facet": "intent",
+     "label": "they knew the dues were owed"
+    }
+   ],
+   "defenses": [
+    "dues_paid"
+   ],
+   "penalties": {
+    "fine": [
+     50,
+     1000
+    ],
+    "forfeiture": true,
+    "imprisonment_days": [
+     0,
+     10
+    ]
+   },
+   "public": "slipping goods past the docks or gates without paying dues",
+   "edict_only": true
+  },
+  "talos_worship": {
+   "name": "Worship of Talos",
+   "category": "treason_and_military",
+   "severity": "S2",
+   "elements": [
+    {
+     "key": "worship",
+     "facet": "event",
+     "label": "Talos was openly worshipped"
+    },
+    {
+     "key": "worshipper",
+     "facet": "identity",
+     "label": "the accused worshipped, or led the worship"
+    },
+    {
+     "key": "knowingly",
+     "facet": "intent",
+     "label": "they did it knowing it was forbidden"
+    }
+   ],
+   "defenses": [],
+   "penalties": {
+    "fine": [
+     50,
+     500
+    ],
+    "imprisonment_days": [
+     0,
+     10
+    ],
+    "forfeiture": true
+   },
+   "public": "openly worshipping Talos, forbidden under the White-Gold Concordat",
+   "note": "Imperial law only. Stormcloak holds do not recognise it."
+  },
+  "complicity": {
+   "name": "Complicity",
+   "category": "conspiracy",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "underlying_crime",
+     "facet": "event",
+     "label": "the crime itself happened"
+    },
+    {
+     "key": "accomplice",
+     "facet": "identity",
+     "label": "who helped, ordered or paid for it"
+    },
+    {
+     "key": "shared_intent",
+     "facet": "intent",
+     "label": "meant the crime to happen"
+    },
+    {
+     "key": "contribution",
+     "facet": "responsibility",
+     "label": "what they did made it happen"
+    }
+   ],
+   "defenses": [
+    "withdrawal",
+    "duress"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     2000
+    ],
+    "imprisonment_days": [
+     7,
+     60
+    ]
+   },
+   "public": "helping, ordering or paying for someone else's crime",
+   "severity_from_target": true,
+   "note": "Severity follows the underlying crime, one class lower, never below S2. Ordering or paying for a crime is proven by the order or the payment, not by the accused's power over the doer."
+  }
+ }
+}

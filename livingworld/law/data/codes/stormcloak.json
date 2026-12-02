@@ -1,0 +1,18 @@
+{
+ "_about": "The code in holds whose Jarl stands with Ulfric Stormcloak: the old Nord law, kept close to the Imperial code but without the Concordat's ban on Talos. Treason here means betraying the Jarl or the High King Ulfric's cause.",
+ "key": "stormcloak",
+ "name": "the old law of the Nords, as the Stormcloak Jarls keep it",
+ "allegiance": "stormcloak",
+ "base": "lex_imperii",
+ "include": "all",
+ "exclude": [
+  "talos_worship"
+ ],
+ "overrides": {
+  "treason": {
+   "elements_text": {
+    "allegiance": "the accused owed allegiance to the Jarl, who stands with Ulfric Stormcloak"
+   }
+  }
+ }
+}

@@ -300,6 +300,11 @@ def hear(db, timeline: int, listener: int, teller: int, claim: dict, teller_know
     if provenance.enabled() and claim.get("claim_id") is not None \
             and provenance.holds_firsthand(db, listener, claim["claim_id"]):
         return None   # never downgrade: they saw it or took part, so a retelling adds nothing (memory/provenance.py)
+    from livingworld import evidence
+    if evidence.enabled() and claim.get("claim_id") is not None and db.execute(
+            "SELECT 1 FROM v_claim_knowledge WHERE holder_id = ? AND claim_id = ?",   # this save's timeline only
+            (listener, claim["claim_id"])).fetchone():
+        return None   # they already hold this very claim: hearing it again is not new evidence (evidence/roots.py)
     believed = min(HEARSAY_CAP, teller_believed * credibility(db, listener, teller))
     if reputation.enabled():
         believed *= 0.8 + 0.4 * traits_of(db, listener)["trusting"]   # some take hearsay at its word, some don't

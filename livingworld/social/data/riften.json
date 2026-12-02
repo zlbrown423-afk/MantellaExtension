@@ -10,11 +10,11 @@
      "member_of": {"riften": {"role": "resident", "influence": 0.2}}}
   ],
   "relationships": [],
-  "_knowledge_about": "Each entry: who holds it (seed people keys), a topic (not a person), a predicate and value. Stored as knowledge origin 'inferred' (established, not seen on one day), confidence as given. The prompt shows: I know <topic>'s <predicate> is <value>.",
+  "_knowledge_about": "Each entry (\"kind\": \"conviction\" = believed without proof, shown as \"I am convinced\", never evidence): who holds it (seed people keys), a topic (not a person), a predicate and value. Stored as knowledge origin 'inferred' (established, not seen on one day), confidence as given. The prompt shows: I know <topic>'s <predicate> is <value>.",
   "knowledge": [
     {"key": "flagon", "holders": ["mjoll", "aerin"], "topic": "the Ragged Flagon", "predicate": "reputation",
      "value": "the Thieves Guild's den, down in the Ratway under Riften; whoever gives orders there is Guild", "confidence": 0.85},
-    {"key": "guild_protection", "holders": ["mjoll", "aerin"], "topic": "the Thieves Guild", "predicate": "protection",
+    {"key": "guild_protection", "holders": ["mjoll", "aerin"], "topic": "the Thieves Guild", "predicate": "protection", "kind": "conviction",
      "value": "Maven Black-Briar's money and the bought Riften Guard, which is why it has run Riften for years", "confidence": 0.8},
     {"key": "mjoll_aim", "holders": ["mjoll"], "topic": "the Thieves Guild", "predicate": "standing with me",
      "value": "the rot I came to Riften to fight; I have chased its thugs off honest folk and will not make peace with it", "confidence": 0.95}

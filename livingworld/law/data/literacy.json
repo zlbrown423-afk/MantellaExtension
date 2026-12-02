@@ -1,0 +1,174 @@
+{
+ "_about": "What NPCs know of the law, by tier (0 resident, 1 trade, 2 enforcement, 3 legal). A topic's line is the one for the highest tier at or below the NPC's own. Lines are shown only when the player's last words touch the topic, at most two lines (the law in force, then the topic). Placeholders: {name} the NPC, {hold}, {code} the code in force, {jarl} / {Jarl} (the Jarl by name, or 'the Jarl'), {magistrate}, {captain}. A word ending in * matches any word that starts with it; other words match whole.",
+ "tiers": {
+  "0": "resident",
+  "1": "trade",
+  "2": "enforcement",
+  "3": "legal"
+ },
+ "law_in_force": {
+  "0": "{name} knows {hold} lives under {code}, and that {jarl} has the final word in it.",
+  "2": "{name} knows {hold} lives under {code}. {Jarl} appoints the court, {magistrate} hears small cases and issues warrants, and the guard answers to {captain}.",
+  "3": "{name} knows {hold} lives under {code}. {Jarl} appoints the officials and may pardon; {magistrate} hears small matters and issues warrants; the hold court tries serious crimes; {captain} commands the guard."
+ },
+ "topics": [
+  {
+   "key": "arrest",
+   "words": [
+    "arrest",
+    "warrant",
+    "jail",
+    "cell",
+    "cells",
+    "dungeon",
+    "locked up",
+    "prison",
+    "detain",
+    "custody",
+    "under arrest"
+   ],
+   "lines": {
+    "0": "{name} knows a guard needs a reason to arrest someone, that a prisoner must be told the charge, and that nobody may be held for days without being brought before the magistrate. {name} does not know the finer rules and says so if pressed.",
+    "2": "{name} knows the arrest rules: petty and minor crimes only if caught in the act or a witness at the scene points them out; serious crimes need the magistrate's warrant unless caught in the act; grave and high crimes always need a warrant. A prisoner must be told the charge and brought before the magistrate within two days, or let go. Holding someone without grounds is itself a crime, guards included.",
+    "3": "{name} knows arrest law in full: probable cause means the deed and the person are each shown by at least one source better than rumour; a warrant states its grounds and lapses after ten days; the preliminary hearing must come within two days of arrest, or the detention becomes unlawful and the prisoner is released."
+   }
+  },
+  {
+   "key": "evidence",
+   "words": [
+    "evidence",
+    "proof",
+    "prove",
+    "witness",
+    "testimony",
+    "testify",
+    "rumor",
+    "rumour",
+    "hearsay",
+    "confess",
+    "confession",
+    "guilty",
+    "innocent",
+    "trial",
+    "court",
+    "verdict",
+    "judge",
+    "case against"
+   ],
+   "lines": {
+    "0": "{name} knows that rumour is not proof, that a court wants witnesses or hard evidence, and that the accused may answer the charge. {name} does not know how the court weighs evidence and says so if asked.",
+    "2": "{name} knows a guard must bring what was seen and found, not what people say: one repeated rumour is still one rumour. A confession beaten or frightened out of a prisoner, or taken after they were held too long, is thrown out.",
+    "3": "{name} knows the court weighs each part of a charge separately (the deed, who did it, the intent behind it). A charge needs every part shown and, for serious crimes, a second independent source; conviction needs every part proven and no unresolved contradiction about the deed or the doer. The accused sees the evidence against them, may question the witnesses and may offer another explanation; a coerced confession or a forged exhibit is excluded."
+   }
+  },
+  {
+   "key": "rights",
+   "words": [
+    "my rights",
+    "rights",
+    "appeal",
+    "unfair",
+    "unjust",
+    "pardon",
+    "lawyer",
+    "advocate",
+    "defend me",
+    "speak for me"
+   ],
+   "lines": {
+    "0": "{name} knows that anyone charged must be told the charge, may answer it, may have someone speak for them, and may appeal to the Jarl's court. Only the Jarl can pardon.",
+    "3": "{name} knows the rights of the accused: notice of the charge, a chance to answer, an impartial judge (a judge with a stake must step aside), sight of the evidence, questioning of witnesses, one appeal within seven days, and a sentence in proportion. A pardon ends the sentence but not the conviction; an overturned conviction is wiped from the record."
+   }
+  },
+  {
+   "key": "trade",
+   "words": [
+    "steal",
+    "stole",
+    "stolen",
+    "theft",
+    "thief",
+    "cheat",
+    "cheated",
+    "fraud",
+    "forged",
+    "forgery",
+    "false weight",
+    "dues",
+    "debt",
+    "owe",
+    "smuggl*",
+    "fence",
+    "price",
+    "shop",
+    "merchant",
+    "stall"
+   ],
+   "lines": {
+    "0": "{name} knows theft is punished with a fine, paying back the owner, and for bigger thefts time in the cells.",
+    "1": "{name} knows the trade laws that matter to a merchant: theft and receiving stolen goods, cheating with false weights or forged papers, extortion, and the hold's dues. A merchant who is robbed or cheated can complain to the guard, and the court orders the loss paid back before any fine.",
+    "2": "{name} knows theft under five hundred gold is a minor crime for the magistrate and more than that a serious one; burglary, fraud and extortion are serious crimes that need a warrant unless caught in the act."
+   }
+  },
+  {
+   "key": "corruption",
+   "words": [
+    "bribe",
+    "bribed",
+    "bribery",
+    "paid off",
+    "pay off",
+    "in her pocket",
+    "in his pocket",
+    "corrupt",
+    "corruption",
+    "bought",
+    "kickback",
+    "protection money",
+    "extort*",
+    "threat",
+    "threaten",
+    "intimidat*"
+   ],
+   "lines": {
+    "0": "{name} knows paying a guard or an official to look away is a crime for both of them, and so is threatening people to keep them quiet.",
+    "2": "{name} knows bribery is a serious crime for the payer and the official alike, and costs an official their post. Threatening a witness is obstruction of justice. A guard who suspects a colleague reports it to {captain}.",
+    "3": "{name} knows bribery needs a payment, the payer and the official, and a purpose to bend the duty; an official act tied to it makes it worse but is not needed. Intimidation needs a threat, who made or ordered it, and the aim of forcing the victim. Reputation alone proves none of it: an agent's boast that he acts for someone is not proof of their agreement."
+   }
+  },
+  {
+   "key": "punishment",
+   "words": [
+    "punish",
+    "punishment",
+    "sentence",
+    "sentenced",
+    "fine",
+    "fined",
+    "execute",
+    "execution",
+    "hang",
+    "banish",
+    "banished",
+    "exile"
+   ],
+   "lines": {
+    "0": "{name} knows crimes are punished with fines, paying back the victim, time in the cells, or for the worst, banishment from the hold.",
+    "3": "{name} knows sentences start from the middle of the law's range and move for intent, harm done, aggravating and mitigating facts, and earlier convictions; restitution is always ordered when there is a loss. Officials convicted of corruption lose their post. The hold executes no one; the worst crimes bring life in the cells or banishment."
+   }
+  },
+  {
+   "key": "talos",
+   "words": [
+    "talos",
+    "concordat",
+    "thalmor",
+    "heresy"
+   ],
+   "lines": {
+    "0": "{name} knows that in {hold} open worship of Talos is {talos}.",
+    "3": "{name} knows that Imperial law forbids open worship of Talos under the White-Gold Concordat, a minor crime for the magistrate, while the Stormcloak holds do not recognise the ban."
+   }
+  }
+ ]
+}

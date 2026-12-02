@@ -1440,6 +1440,87 @@ hold; `MANTELLA_LW_SPEECH_AUDIT=0` stops the audit file.
 4. Afterwards open the audit file (`python -m livingworld.speech.audit ... --changed`) and check raw vs
    normalized lines read right.
 
+## Evidence and investigations (`livingworld/evidence/`, migration 033)
+
+What an investigation can show is decided by rules, never by a model. Design: Claude Doc TNTkKs9uLTTpaSHB4Dm3JQ.
+
+- **Matters.** A matter is one alleged offence (`law/data/offenses.json`: theft, bribery, intimidation, abuse of
+  authority, murder, complicity), each with four elements, one per facet: event, identity, intent, responsibility.
+  States: UNVERIFIED, UNDER_INVESTIGATION, SUBSTANTIATED, INSUFFICIENT_EVIDENCE; the legal layer (law/, migration
+  034) alone writes FORMALLY_CHARGED, ESTABLISHED_BY_AUTHORITY and DISMISSED, through `review.set_status` with its
+  case step as the cause. Everything is append-only and on the save timeline: loading an older save hides later
+  statements.
+- **Exhibits.** What someone said or handed over, classed from where it came from (rumour, allegation, firsthand,
+  secondhand, physical, documentary, financial, official record). Its root decides independence: a witness is their
+  own root; something heard is traced up the chain of custody to the first person who held it, so ten people
+  repeating one rumour are one source. A document, ledger entry or record is its own root.
+- **Support per element.** Each exhibit's weight is capped by its class, by whether its class can carry that facet,
+  by an item the game never saw (0.2), an unknown root (0.1), a conflict of interest (x0.75, in its direction:
+  the suspect denying, family defending, the complainant accusing) and impeachment (x0.5). The strongest per root
+  counts, and roots combine as independent. Intent without words is capped below "supported" unless two roots show
+  it. Thresholds in `evidence/data/standards.json`.
+- **Finite by construction.** An investigation's objectives are fixed when it opens (the elements then missing),
+  with a 14-day budget, extended once by 7 days only if something new came in during its last 3. A closed matter
+  reopens only for a new root bearing on a missing element, at most twice. Overdue matters are reviewed at the next
+  conversation start.
+- **In conversation.** When an NPC is a party to a matter and its investigator is present, that NPC's extraction
+  call (no extra AI call) also returns their statements about it; when the NPC runs it and the player is present,
+  the player's statements too. A serving guard also takes complaints, which open a matter (and, from sergeant up,
+  start the investigation). Lines and speakers are checked as for reports. Investigators get a prompt block of what
+  is supported, what is missing and who has not been heard; witnesses remember what they said.
+- **Arrests.** A matter in the guard's hold adds to arrest evidence only as far as it identifies the suspect.
+- **E0 fixes.** A rumour heard again from another teller now copies the teller's claim (chain of custody) and moves
+  the listener once, not once per retelling. The Riften seed's "Maven's money and the bought guard" is a conviction:
+  "I am convinced, though I have never proved it, that ...".
+
+Developer CLI (server stopped): `python -m livingworld.evidence.dev --db <world>.sqlite list | show N | open ... |
+investigate N --by player | party N witness "Grelka" | review N | catch-up`.
+
+Switch: `MANTELLA_LW_EVIDENCE=0` turns the layer off (statements, complaints, prompt block, reviews, the arrest
+bridge and the E0 custody rules). Migration 033 still runs.
+
+### In-game checks for investigations
+
+1. Open a matter with the CLI (`open murder "Deaths at the docks" --jurisdiction "The Rift" --investigator player`
+   and `party 1 witness "Grelka"`), then ask Grelka in game what she saw. The log shows
+   `Living World evidence: Grelka: 1 statement(s)`; `show 1` lists her exhibit and the support per element.
+2. Have someone report a theft to an NPC guard sergeant while you are there: a matter opens (`list`). Complaints
+   made to the player are not read (the player has no extraction call).
+3. Hear the same rumour from two people: `who_knows` shows one claim with a chain, not two.
+## Law: the legal code, offices and what people know of it (J1, `livingworld/law/`)
+
+Phase J1 of the legal system (design doc https://claude.ai/artifact/Qt2sHKnsL4PN6GMaCxpNKi). **Off unless
+`MANTELLA_LW_LAW=1`.** Rules hold the law; the AI only voices what a person would know of it. Cases, charges,
+hearings and verdicts come in J2 to J5, on top of the evidence layer (`livingworld/evidence`).
+
+- **The code** (`law/data/offenses.json`): 29 offenses in the eleven categories (assault and murder, theft and
+  burglary, fraud and extortion, bribery and corruption, abuse of authority, unlawful detention, intimidation and
+  coercion, conspiracy, obstruction, organised crime, treason and military). Each has elements, each with one facet
+  the evidence layer weighs (event, identity, intent, responsibility), a severity S1 to S5 that sets the forum
+  (magistrate or hold court; military offenses go to a tribunal), defenses and penalty ranges. No offense carries
+  death. The evidence layer reads the same file.
+- **Codes and holds** (`law/data/codes/`): the Lex Imperii in Imperial holds; the Stormcloak code (the same without
+  the Concordat's Talos ban) in Stormcloak holds, using the sides in `guard/data/uniforms.json`. Hold edicts add or
+  remove offenses (the Rift adds smuggling). `law.code.in_force(db, hold, gt)` resolves it for a deed on one day.
+- **Changes in play** (`law_change`, migration 034): `enact`, `amend`, `repeal` and `set_allegiance` (a hold changing
+  sides). They apply from their effective day on, never backwards, and roll back with an older save.
+- **Offices** (`law/data/offices.json`, `office_term`): Jarl, steward, housecarl, magistrate, judge, captain and reeve
+  for the Rift and Whiterun, with their powers. Lore NPCs by form ID; off-screen named holders where Skyrim has none
+  (all editable in the JSON). `offices.appoint` (Maven made Jarl after an Imperial victory, a replacement magistrate)
+  and `offices.set_status` (suspended, removed, resigned, restored) write rows on the save timeline. A suspended or
+  removed holder no longer exercises the office.
+- **Legal knowledge by role** (`law/literacy.py`, `law/data/literacy.json`): resident, trade, enforcement (guards,
+  housecarls, the captain) and legal (Jarl, steward, magistrate, judge, reeve). When the player's last words touch the
+  law (arrest, evidence, rights, trade, corruption, punishment, Talos), the NPC's prompt gets at most two lines: the law
+  in force in the hold, and that topic at their tier. A resident is told they do not know the finer points, so the AI
+  does not invent procedure. Children get nothing.
+
+Dev tool (read-only; never writes to a world): `python -m livingworld.law.dev validate | code --hold "The Rift" |
+offense bribery | bench --hold Whiterun [--db World.sqlite] | lines --hold "The Rift" --say "..." [--tier 0..3]`.
+
+In game (Riften, flag on): ask a guard "can you arrest someone for bribery?" and a farmer the same question. The guard
+should explain warrants and the two-day hearing; the farmer should know only that a guard needs a reason, and say so.
+
 ## World grounding: real places, invented ones kept as claims (migration 035)
 
 The Beanery (Dec 1, Riften Ratway): asked where people talk, Dirge said "Try the Beanery ... look for a pair of

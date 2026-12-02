@@ -95,6 +95,7 @@ class Line:
 class ExtractionResult:
     facts_added: int = 0
     reports_added: int = 0
+    evidence: int = 0
     facts_skipped: int = 0
     memories_added: int = 0
     diplomacy: int = 0          # diplomatic statements recorded (livingworld/diplomacy), scribe only
@@ -262,6 +263,11 @@ class Extractor:
         if scribe:   # one NPC's call per political conversation also reads the politics (no extra AI call)
             from livingworld.diplomacy import extract as dip_extract
             system += dip_extract.section()
+        ev_matters, ev_complaints = ([], False) if backfill else self._evidence_in_play(owner_id, people)
+        if ev_matters or ev_complaints:   # an investigation in the room: statements (livingworld/evidence)
+            from livingworld.evidence import extract as ev_extract
+            player_name = next((n for _, n, is_player in people if is_player), None)
+            system += ev_extract.section(owner, ev_matters, ev_complaints, player_name)
         place_names, place_intents = self._place_claims(conv_id)
         if place_names:
             system += PLACE_SECTION.format(owner=owner, places=", ".join(f"'{k}' (said by {v})" for k, v in place_names.items()))
@@ -285,7 +291,41 @@ class Extractor:
                             places=(place_names, place_intents))
         if scribe:
             self._apply_diplomacy(conv_id, data, heard, names, location, game_time, result)
+        if ev_matters or ev_complaints:
+            self._apply_evidence(conv_id, owner_id, data, heard, names, people, location, game_time, result)
         return result
+
+    # ---- statements for an investigation (livingworld/evidence) ----
+    def _evidence_in_play(self, owner_id: int, people: list[tuple[int, str, bool]]) -> tuple[list, bool]:
+        try:
+            from livingworld.evidence import enabled as evidence_enabled
+            if not evidence_enabled():
+                return [], False
+            from livingworld.evidence import extract as ev_extract
+            with self.store.reading() as db:
+                return (ev_extract.matters_in_play(db, owner_id, people),
+                        ev_extract.can_take_complaints(db, owner_id, people))
+        except Exception:
+            logger.exception("Living World: could not check for investigations; leaving them out")
+            return [], False
+
+    def _apply_evidence(self, conv_id: int, owner_id: int, data: dict[str, Any], heard: list[Line],
+                        names: dict[int, str], people: list[tuple[int, str, bool]], location: str, game_time: float,
+                        result: ExtractionResult) -> None:
+        if not data.get("evidence") and not data.get("complaints"):
+            return
+        from livingworld.evidence import extract as ev_extract
+        by_seq = {l.seq: l for l in heard}
+        try:
+            with self.store.transaction() as db:
+                done = ev_extract.apply(db, conv_id, owner_id, data, by_seq, names, people, location, game_time,
+                                        result.rejected)
+            result.evidence = done["statements"] + done["retractions"] + done["complaints"]
+            if result.evidence:
+                logger.log(23, f"Living World evidence: {names.get(owner_id)}: {done['statements']} statement(s), "
+                               f"{done['retractions']} retraction(s), {done['complaints']} complaint(s)")
+        except Exception:
+            logger.exception("Living World: could not record evidence; the memories were kept")
 
     # ---- diplomacy (livingworld/diplomacy): one scribe per political conversation ----
     def _diplomacy_scribe(self, conv_id: int, owner_id: int, people: list[tuple[int, str, bool]],
@@ -470,7 +510,19 @@ class Extractor:
                 if db.execute("SELECT 1 FROM v_claim_knowledge WHERE holder_id = ? AND subject_id = ? AND act = 'reported'"
                               " AND lower(detail) = lower(?)", (owner_id, about, did)).fetchone():
                     continue
+                from livingworld.evidence import custody
+                if custody.enabled() and custody.already_holds(db, owner_id, about, did, names):
+                    continue   # the same news in other words: hearing it again is not new evidence (E0)
                 magnitude = round(0.3 + 0.5 * abs(valence), 3)
+                teller_copy = custody.teller_copy(db, said_by, about, did, names) if custody.enabled() else None
+                if teller_copy is not None:
+                    # the teller passes on what they hold: one claim, with its chain of custody (E0, gap G1)
+                    claim = {"claim_id": teller_copy["claim_id"], "subject_id": about, "act": teller_copy["act"],
+                             "object_id": teller_copy["object_id"], "valence": teller_copy["valence"]}
+                    claims.hear(db, timeline, owner_id, said_by, claim, teller_copy["know_id"],
+                                teller_copy["believed"], magnitude, game_time, utt_id=line.utt_id)
+                    result.reports_added += 1
+                    continue
                 claim_id = db.execute(
                     "INSERT INTO claim (timeline_id, subject_id, act, detail, valence, magnitude, location, game_time)"
                     " VALUES (?,?,?,?,?,?,?,?)", (timeline, about, "reported", did, valence, magnitude, location,

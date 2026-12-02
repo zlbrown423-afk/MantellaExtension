@@ -430,3 +430,15 @@ def test_refresh_scans_only_when_the_load_order_changed(tmp_path, monkeypatch):
     assert R.start(str(tmp_path), None) == tmp_path / "data" / "livingworld" / "places_installed.json"
     assert G.installed_paths()[0] == tmp_path / "data" / "livingworld" / "places_installed.json"
     G.set_installed_path(None)
+
+
+def test_data_folder_found_from_env_or_above_the_mod_folder(tmp_path, monkeypatch):
+    from livingworld.grounding import refresh as R
+    game = tmp_path / "SkyrimVR" / "Data"
+    (game / "Sound" / "Voice").mkdir(parents=True)
+    (game / "Skyrim.esm").write_bytes(b"")
+    monkeypatch.delenv(R.DATA_ENV, raising=False)
+    assert R.data_folder(str(game / "Sound" / "Voice" / "Mantella.esp")) == game
+    assert R.data_folder(str(tmp_path / "Vortex" / "Mantella-1")) is None      # staging: nothing above it
+    monkeypatch.setenv(R.DATA_ENV, str(game))
+    assert R.data_folder(str(tmp_path / "Vortex" / "Mantella-1")) == game
