@@ -20,6 +20,14 @@ from src import utils
 
 logger = utils.get_logger()
 
+
+def place_claims_mod():
+    try:
+        from livingworld.grounding import claims
+        return claims
+    except ImportError:
+        return None
+
 # (system prompt, user prompt) -> model reply text
 Complete = Callable[[str, str], "str | None"]
 
@@ -58,6 +66,16 @@ USER_PROMPT = """Conversation at {location}. People present: {names}.
 {transcript}
 
 Return the JSON for {owner}."""
+
+
+# grounding/claims.py: the owner's own invented place names, and why they said them (no extra AI call)
+PLACE_SECTION = """
+- These place names were said in this conversation, but no such place exists in the game: {places}.
+  Add "place_claims": [{{"place": "<name>", "said_by": "<name>", "intent": "sincere" | "lie" | "joke" | "story"}}]
+  for the ones {owner} said: "lie" or "story" if {owner} made the place up on purpose (to mislead or to spin a tale),
+  "joke" if in jest, "sincere" if {owner} meant it as real advice. In memories, write such a place only as something
+  someone claimed ("Dirge told us to try a place he called the Beanery"), never as a real place.
+"""
 
 
 # yes/no values are moment-to-moment states ("is_reporting_in: true"), not lasting personal details
@@ -244,6 +262,9 @@ class Extractor:
         if scribe:   # one NPC's call per political conversation also reads the politics (no extra AI call)
             from livingworld.diplomacy import extract as dip_extract
             system += dip_extract.section()
+        place_names, place_intents = self._place_claims(conv_id)
+        if place_names:
+            system += PLACE_SECTION.format(owner=owner, places=", ".join(f"'{k}' (said by {v})" for k, v in place_names.items()))
         user = USER_PROMPT.format(location=location, names=name_list, transcript=transcript, owner=owner)
         reply = self.complete(system, user)
         try:
@@ -258,7 +279,10 @@ class Extractor:
             data = parse_reply(reply)
         if backfill:
             data["reports"] = []   # old news is not passed on again as if it were fresh gossip
-        result = self.apply(conv_id, owner_id, data, heard, names, location, game_time)
+        if place_names:
+            place_intents = self._apply_place_intents(conv_id, owner_id, data, names, place_intents)
+        result = self.apply(conv_id, owner_id, data, heard, names, location, game_time,
+                            places=(place_names, place_intents))
         if scribe:
             self._apply_diplomacy(conv_id, data, heard, names, location, game_time, result)
         return result
@@ -301,8 +325,12 @@ class Extractor:
 
     # ---- writing what the model returned, after checking it ----
     def apply(self, conv_id: int, owner_id: int, data: dict[str, Any], heard: list[Line],
-              names: dict[int, str], location: str, game_time: float) -> ExtractionResult:
+              names: dict[int, str], location: str, game_time: float,
+              places: tuple[dict[str, str], dict[str, str]] | None = None) -> ExtractionResult:
         result = ExtractionResult()
+        if places is None:
+            places = self._place_claims(conv_id)
+        self._places_now = places
         by_name = {name.lower(): npc_id for npc_id, name in names.items()}
         by_seq = {l.seq: l for l in heard}
 
@@ -365,6 +393,8 @@ class Extractor:
                 text = str(memory.get("text") or memory.get("memory") or memory.get("content") or "").strip() if isinstance(memory, dict) else ""
                 if not text:
                     continue
+                if places[0]:   # grounding/claims.py: an invented place reads as someone's claim, never as a place
+                    text = place_claims_mod().annotate(text, places[0], names.get(owner_id), places[1])
                 if routine.enabled():
                     # memory/routine.py: a plain follow/wait/dismiss is state, not a memory; a repeat is not new
                     if routine.is_routine(text):
@@ -413,6 +443,9 @@ class Extractor:
                     said_by = by_name.get(str(report.get("said_by", "")).strip().lower())
                     about_name = str(report.get("about", "")).strip()
                     did = " ".join(str(report.get("did", "")).split())[:160]
+                    places = getattr(self, "_places_now", ({}, {}))
+                    if places[0]:   # gossip keeps the place as the teller's claim (grounding/claims.py)
+                        did = place_claims_mod().annotate(did, places[0], None, places[1])[:240]
                     valence = max(-1.0, min(1.0, float(report.get("valence", 0))))
                     line = by_seq.get(int(report.get("line")))
                 except (TypeError, ValueError, AttributeError):
@@ -447,6 +480,37 @@ class Extractor:
                 claims.hear(db, timeline, owner_id, said_by, claim, None, 1.0, magnitude, game_time,
                             utt_id=line.utt_id)
                 result.reports_added += 1
+
+    # ---- invented place names (grounding/claims.py) ----
+    def _place_claims(self, conv_id: int) -> tuple[dict[str, str], dict[str, str]]:
+        claims = place_claims_mod()
+        if claims is None or not claims.enabled():
+            return {}, {}
+        try:
+            with self.store.reading() as db:
+                return claims.claims_for_conversation(db, conv_id)
+        except Exception:   # an older database without migration 035
+            return {}, {}
+
+    def _apply_place_intents(self, conv_id: int, owner_id: int, data: dict[str, Any], names: dict[int, str],
+                             intents: dict[str, str]) -> dict[str, str]:
+        """The owner's own extraction says whether they made a place up on purpose; only their own claims count."""
+        claims = place_claims_mod()
+        items = data.get("place_claims")
+        if not isinstance(items, list):
+            return intents
+        out = dict(intents)
+        owner = names.get(owner_id, "").lower()
+        with self.store.transaction() as db:
+            for item in items[:5]:
+                if not isinstance(item, dict) or str(item.get("said_by", "")).strip().lower() != owner:
+                    continue
+                place, intent = str(item.get("place", "")), str(item.get("intent", "")).strip().lower()
+                if claims.set_intent(db, conv_id, owner_id, place, intent):
+                    from livingworld.grounding.gazetteer import norm
+                    out[norm(place)] = intent
+                    logger.log(23, f"Living World grounding: {names.get(owner_id)} named '{place}' as {intent}")
+        return out
 
     # ---- what the owner agreed to do with the player (social/commitments.py) ----
     def _apply_commitments(self, conv_id: int, owner_id: int, data: dict[str, Any], by_seq: dict[int, Line],

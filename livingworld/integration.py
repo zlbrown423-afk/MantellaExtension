@@ -53,6 +53,9 @@ from livingworld.spatial import spatial_enabled, service as spatial_service
 from livingworld import diary
 from livingworld.diary import service as diaries
 from livingworld.fog import places as fog_places, service as fog_names
+from livingworld.grounding import claims as place_claims, prompt as place_prompt
+from livingworld.grounding import detect as place_detect
+from livingworld.grounding.gazetteer import gazetteer as place_gazetteer
 from livingworld.perception import awareness, outfit as outfit_manager
 from livingworld.perception.intoxication import drink_state
 from livingworld.perception.pipeline import PerceptionPipeline
@@ -291,6 +294,11 @@ class LivingWorld:
         self._squad_seen: tuple[int, str] | None = None   # (conversation, player line) already read for squad words
         self.asked_joins = enabled and joins.joins_enabled()   # only add people the player asked for (MANTELLA_LW_ASKED_JOINS=0 off)
         self.place = enabled and place.place_enabled()   # tell NPCs whether they are outdoors or inside (MANTELLA_LW_PLACE=0 off)
+        self.grounding = enabled and place_claims.enabled()   # real places only, invented ones kept as claims (MANTELLA_LW_GROUNDING=0 off)
+        self._place_notes: list[str] = []            # private notes after an NPC named a place the game does not have
+        self._place_people: set[str] | None = None   # names of people, so 'ask Vekel' is not taken for a place
+        self._place_told: set[tuple[str, str]] = set()  # near-miss names already corrected this conversation
+        self._grounding_scanned: set[str] = set()     # world databases whose older lines have been scanned once
         self.decency = enabled and decency.enabled()   # guards tell a naked player to cover up; MANTELLA_LW_DECENCY=0 off
         self.summary_rollback = enabled and os.environ.get("MANTELLA_LW_SUMMARY_ROLLBACK", "").strip().lower() not in {
             "0", "false", "no", "off"}   # Mantella's own summaries roll back with the save
@@ -330,6 +338,13 @@ class LivingWorld:
             logger.log(23, f"Living World store is on ({ENV_VAR}).")
         tts = getattr(config, "tts_service", None)
         world = cls(config.save_folder, enabled, str(getattr(tts, "value", tts) or "unknown"))
+        if enabled and world.grounding:   # the installed game's places, mods included (grounding/refresh.py)
+            try:
+                from livingworld.grounding import refresh as places_refresh
+                if cls.start_workers:
+                    places_refresh.start(config.save_folder, getattr(config, "mod_path", None))
+            except Exception:
+                logger.exception("Living World: could not start the place scan; using the vanilla place list")
         try:   # VR performance monitor (MANTELLA_LW_PERF=1): watches only, works with the store on or off
             world.perf_monitor = PerfMonitor.from_environment(config.save_folder)
             if world.perf_monitor and cls.start_workers:
@@ -621,6 +636,9 @@ class LivingWorld:
         self._guard_names_sent = {}
         self._identity_notes = []
         self._identity_told = set()
+        self._place_notes = []
+        self._place_people = None
+        self._place_told = set()
         self._squad_notes = []
         self._squad_seen = None
         self._floor = party.Floor()
@@ -684,8 +702,9 @@ class LivingWorld:
             return
         speaker = sentence.speaker
         npc_id = self._npc_ids.get(speaker.ref_id) or self._register(speaker, context.game_days)
+        utt_id = None
         try:
-            ConversationLog(self.store).append(self.conv_id, npc_id, text, speaker.tts_voice_model, context.game_days)
+            utt_id = ConversationLog(self.store).append(self.conv_id, npc_id, text, speaker.tts_voice_model, context.game_days)
         except sqlite3.IntegrityError as e:
             # the schema refuses a line whose voice differs from the speaker's bound voice
             self.errors += 1
@@ -699,6 +718,8 @@ class LivingWorld:
             self._personality_heard(npc_id, text, context)
         if self.squad:
             self._squad_npc(npc_id, text, context)
+        if self.grounding and context is self._context:
+            self._ground_line(npc_id, speaker.name, text, utt_id, context)
         self._npc_last = text
         self._last_npc_speaker = speaker.name
         if self._speech is not None:
@@ -994,6 +1015,20 @@ class LivingWorld:
             if npcs and where:
                 who = npcs[0] if len(npcs) == 1 else "everyone here"
                 blocks.append(f"Where {who} is right now:\n" + "\n".join(f"- {line}" for line in where))
+        if self.grounding and player is not None:
+            npcs = [c.name for c in characters if not c.is_player_character]
+            if npcs:
+                who = npcs[0] if len(npcs) == 1 else "everyone here"
+                try:
+                    started = time.perf_counter()
+                    known = place_prompt.lines(str(getattr(self._context, "location", "") or ""), who)
+                    took = (time.perf_counter() - started) * 1000.0
+                    if took > 20:
+                        logger.log(23, f"Living World grounding: listing nearby places took {took:.0f} ms")
+                    blocks.append(f"Places, for {who}:\n" + "\n".join(f"- {line}" for line in known))
+                except Exception:
+                    self.errors += 1
+                    logger.exception("Living World: could not list the real places nearby; leaving them out")
         if self.hearing and player is not None:
             npcs = [c.name for c in characters if not c.is_player_character]
             if npcs:
@@ -2280,6 +2315,8 @@ class LivingWorld:
         own introduction included. The system prompt is written once per conversation, so this is how a name
         learned mid-conversation reaches it."""
         identity, self._identity_notes = self._identity_notes, []
+        places, self._place_notes = self._place_notes, []
+        identity = identity + places
         if not self._fog_active() or self.conv_id is None or context is not self._context:
             return identity
         if text and text.strip():
@@ -2293,6 +2330,145 @@ class LivingWorld:
                         logger.log(23, f"Living World guard names: {line}")
         notes, self._fog_notes = self._fog_notes, []
         return identity + notes
+
+    def _ground_people(self, context: Any) -> set[str]:
+        """Names of people (everyone in the world database and this conversation), read once per conversation."""
+        if self._place_people is None:
+            with self.store.reading() as db:
+                names = [r[0] for r in db.execute("SELECT display_name FROM npc").fetchall()]
+            names += [c.name for c in context.npcs_in_conversation.get_all_characters()]
+            self._place_people = place_detect.people_keys(names)
+        return self._place_people
+
+    def _ground_line(self, npc_id: int, speaker: str, text: str, utt_id: int | None, context: Any) -> None:
+        """An NPC named a place the game does not have: record it as their claim (grounding/claims.py) and tell the
+        dialogue model, privately, on the player's next line."""
+        try:
+            started = time.perf_counter()
+            g = place_gazetteer()
+            location = str(getattr(context, "location", "") or "")
+            settlement = g.settlement_for(location)
+            people = self._ground_people(context)
+            others = {c.ref_id: c for c in context.npcs_in_conversation.get_all_characters()
+                      if not c.is_player_character and self._npc_ids.get(c.ref_id) not in (None, npc_id)}
+            heard = [self._npc_ids[c.ref_id] for c in context.npcs_in_conversation.get_all_characters()
+                     if c.ref_id in self._npc_ids]
+            with self.store.transaction() as db:
+                check = place_claims.check_line(db, text, npc_id, people, self.conv_id, utt_id, settlement, heard,
+                                                context.game_days, g)
+                origin_names = {r.origin_speaker_id: db.execute("SELECT display_name FROM npc WHERE npc_id = ?",
+                                                                (r.origin_speaker_id,)).fetchone()[0]
+                                for r in check.recorded}
+            took = (time.perf_counter() - started) * 1000.0
+            if took > 20:
+                logger.log(23, f"Living World grounding: checking a line took {took:.0f} ms")
+            for said, real in check.near:
+                key = ("near", said.lower())
+                if key not in self._place_told:
+                    self._place_told.add(key)
+                    self._place_notes.append(place_claims.near_note(said, real))
+                    logger.log(23, f"Living World grounding: {speaker} said '{said}', taken as {real}")
+            if not check.recorded:
+                return
+            speaker_ref = next((c.ref_id for c in context.npcs_in_conversation.get_all_characters()
+                                if self._npc_ids.get(c.ref_id) == npc_id), None)
+            real = place_claims.real_alternatives(g, settlement)
+            for r in check.recorded:
+                origin = origin_names.get(r.origin_speaker_id, speaker)
+                logger.log(23, f"Living World grounding: {speaker} named '{r.name}', which the game does not have"
+                               + (f" (repeating {origin})" if r.is_repeat and origin != speaker else "")
+                               + f"; kept as {origin}'s claim (place_claim {r.claim_id})")
+                self._place_notes.append(private_notes.PrivateNote(
+                    place_claims.speaker_note(r.name, speaker, settlement, real, r.is_repeat, origin), speaker_ref))
+                if not r.is_repeat:
+                    for ref, c in others.items():
+                        self._place_notes.append(private_notes.PrivateNote(
+                            place_claims.listener_note(r.name, c.name, speaker, settlement), ref))
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not check an NPC line for invented places; carrying on")
+
+    @_never_raises
+    def summary_place_guard(self, world_id: str, transcript: str, summary: str) -> str:
+        """A new Mantella summary: every place name someone claimed in this conversation (or earlier) reads as
+        their claim, not as a place (grounding/claims.py annotate)."""
+        if not self.grounding or not summary:
+            return summary
+        store = self._store_for(world_id)
+        with store.reading() as db:
+            names, intents = (place_claims.claims_for_conversation(db, self.conv_id) if self.conv_id is not None
+                              else ({}, {}))
+            more, more_intents = place_claims.claims_on_timeline(db)
+        for k, v in more.items():
+            names.setdefault(k, v)
+            intents.setdefault(k, more_intents.get(k, "unknown"))
+        out = place_claims.annotate(summary, names, None, intents)
+        if out != summary:
+            logger.log(23, "Living World grounding: marked invented place names in a new summary as claims")
+        return out
+
+    @_never_raises
+    def summary_place_hint(self, world_id: str, transcript: str) -> str:
+        """A line for Mantella's summary prompt naming the claimed places the transcript holds, if any."""
+        if not self.grounding or not transcript:
+            return ""
+        store = self._store_for(world_id)
+        with store.reading() as db:
+            names, _ = place_claims.claims_on_timeline(db)
+            if self.conv_id is not None:
+                here, _ = place_claims.claims_for_conversation(db, self.conv_id)
+                for k, v in here.items():
+                    names.setdefault(k, v)
+        said = {k: v for k, v in names.items() if place_claims.repeats(transcript, [k])}
+        if not said:
+            return ""
+        listed = "; ".join(f"'{k}' (first said by {v})" for k, v in said.items())
+        return ("\n\nThese place names were said in the conversation but do not exist in the game: " + listed +
+                ". In the summary, write each one only as something its speaker claimed or suggested "
+                "(\"Dirge suggested a place he called 'the Beanery'\"), never as a real place.")
+
+    @_never_raises
+    def summary_place_read(self, world_id: str, lines: list[str]) -> list[str] | None:
+        """Summary lines as they go into a prompt: claimed place names read as claims (older files written before
+        grounding, like the Dec 1 Beanery, are fixed here without touching the file). None: no change."""
+        if not self.grounding or not lines:
+            return None
+        with self._store_for(world_id).reading() as db:
+            names, intents = place_claims.claims_on_timeline(db)
+        if not names:
+            return None
+        out = [place_claims.annotate(line, names, None, intents) for line in lines]
+        return out if out != lines else None
+
+    def _ground_scan_once(self, store: WorldStore) -> None:
+        """Scan NPC lines spoken before grounding existed, once per database (cursor in place_claim_scan), on a
+        background thread in small batches so no conversation waits for it."""
+        if not self.grounding or store.path in self._grounding_scanned:
+            return
+        self._grounding_scanned.add(store.path)
+
+        def run() -> None:
+            started, written = time.perf_counter(), 0
+            try:
+                while True:
+                    with store.transaction() as db:
+                        before = db.execute("SELECT COALESCE(MAX(last_utt_id), 0) FROM place_claim_scan").fetchone()[0]
+                        written += place_claims.backfill(db, limit=400)
+                        after = db.execute("SELECT COALESCE(MAX(last_utt_id), 0) FROM place_claim_scan").fetchone()[0]
+                    if after == before:
+                        break
+                    time.sleep(0.01)    # let a conversation take the store lock between batches
+                if written:
+                    logger.log(23, f"Living World grounding: found {written} invented place name(s) in older lines "
+                                   f"({time.perf_counter() - started:.1f} s)")
+            except Exception:
+                logger.exception("Living World: could not scan older lines for invented places; carrying on")
+
+        if self.start_workers:
+            import threading
+            threading.Thread(target=run, name="lw-place-claims-scan", daemon=True).start()
+        else:
+            run()
 
     def _identity_check(self, sentence: Any) -> bool:
         """True when this NPC line has the speaker give another actor's name as their own (guard/identity_guard.py).
@@ -3212,6 +3388,7 @@ class LivingWorld:
                     logger.warning(f"Living World: relationship changes use dimensions nothing reads: {unknown}")
             except Exception:
                 logger.exception("Living World: could not check relationship dimensions; carrying on")
+            self._ground_scan_once(store)   # older lines' invented places (grounding/claims.py backfill)
             if self.start_workers:
                 worker.start()
             self._usage_store = store
