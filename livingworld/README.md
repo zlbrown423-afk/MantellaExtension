@@ -1559,3 +1559,58 @@ offense bribery | bench --hold Whiterun [--db World.sqlite] | lines --hold "The 
 
 In game (Riften, flag on): ask a guard "can you arrest someone for bribery?" and a farmer the same question. The guard
 should explain warrants and the two-day hearing; the farmer should know only that a guard needs a reason, and say so.
+
+## World grounding: real places, invented ones kept as claims (migration 036)
+
+The Beanery (Dec 1, Riften Ratway): asked where people talk, Dirge said "Try the Beanery ... look for a pair of
+Nords there". No such place exists. Nothing in his prompt named Riften's real taverns, so the dialogue model filled
+the gap; Mjoll repeated it, and Mantella's summary kept "the Beanery" as a Riften tavern for every later prompt.
+
+- **Gazetteer** (`grounding/gazetteer.py`): the places that exist. Hand-checked vanilla towns and named buildings
+  (`grounding/data/places_vanilla.json`, inns/shops/guild halls with their town), every vanilla map marker,
+  territory sites, and `places_installed.json`: every named location, interior cell and map marker in the active
+  load order, mods included, made by `python -m livingworld.grounding.extract_places "<Data>" "<plugins.txt>" <out>`
+  (read-only). The server re-scans in the background when `plugins.txt` is newer than the file
+  (`grounding/refresh.py`, off `MANTELLA_LW_PLACES_SCAN=0`); the file lives next to the world databases.
+- **Prompt** (`grounding/prompt.py`): a short "Places" block: the named buildings of the town the conversation is in
+  (from the game's location name: "The Ragged Flagon" -> Riften), the other towns of the hold, and one rule: name a
+  real place or describe it plainly; a deliberate lie that suits the character is still allowed. ~15 names.
+- **Checker** (`grounding/detect.py`): every NPC line is read for capitalised names in a place position ("try the
+  Beanery", "at Haldor's Alehouse"). Real -> nothing happens. A misheard real place ("Haunting Brew Metery") -> a
+  note gives its real name. Unknown -> a **claim** (`place_claim`): who said it, where, which line, who heard it,
+  and the first time anyone said it (a repeat by Mjoll points at Dirge's). People, gods, factions, races, months and
+  generic words ("the Stables", "the Riften Council") are not places. Lowercase descriptions always pass.
+- **Next turn**: the speaker is told privately there is no such place (a liar may stand by the story, an honest
+  speaker should not send anyone there again, here are the real ones); every other NPC present is told privately
+  they have only the speaker's word for it.
+- **What lasts**: new Mantella summaries are told which names were claims and then checked; the first mention reads
+  "a place Dirge called 'the Beanery' (nobody has found such a place)". Older summary files (the Dec 1 ones) are
+  read the same way without touching the files: a one-time scan of older NPC lines records their claims
+  (`place_claim_scan`). Extraction memories and gossip reports get the same wording; the speaker's own extraction
+  says whether they made it up on purpose (`intent` lie/story/joke/sincere; a lie reads "a place I made up").
+- Nothing ever turns a claim into a place: it is not in the gazetteer, gets no map marker, and `exists_in_game`
+  becomes 1 only if a later scan of the installed game finds the name (a mod added it).
+- **Misheard names, put right out loud** (`grounding/correction.py`): when you say a place the game does not have,
+  an in-game line asks `[Place] Did you mean Valtheim Keep? If "Balltime Keep" is wrong, say "I meant Valtheim Keep".`
+  (or, with no likely match, to say "I meant" and spell it). Corrections the player can say: "I didn't mean Balltime
+  Keep, I meant V-A-L-T-H-E-I-M Keep", "You heard me wrong. V A L T H E I M", "That's not what I said, I said
+  Valtheim Keep", "No, Honningbrew: H O N N I N G B R E W" (letter names like "vee ay el" work too). Right after the
+  prompt a bare spelling is enough. The correction is kept (`place_correction`, on this timeline), this
+  conversation's stored lines are rewritten (`utterance_correction`, source player_confirmed, raw text kept), every
+  NPC present is told the right name, the misheard name is never kept as anyone's invented place, and summaries read
+  the real name. The prompt is shown with the `[Mic]` lines (same keys, no Papyrus change).
+
+Off: `MANTELLA_LW_GROUNDING=0` (no prompt block, no checks, no rewriting). Timing (tests): ~0.05 ms per NPC line,
+~0.2 ms per prompt block, ~11 ms to build the gazetteer once per process; real corpus 0.32 ms per multi-sentence
+reply.
+
+### In-game checks for grounding
+
+1. In the Ragged Flagon, ask Dirge where people who talk can be found: he names the Bee and Barb, the Flagon or
+   "the tavern by the market", not a new name. The prompt log shows `Places, for Dirge:` with Riften's places.
+2. If an NPC still invents a place, the Mantella log shows `Living World grounding: <NPC> named '<name>', which
+   the game does not have`; on your next line the NPC corrects or stands by it, and a companion doubts it.
+3. Talk to Mjoll again: her summary memory reads "a place Dirge called 'the Beanery' (nobody has found such a place)".
+4. Say a place badly on purpose ("Take me to Balltime Keep"): the `[Place] Did you mean ...` line shows. Answer
+   "You heard me wrong, V A L T H E I M": `[Place] Corrected: Valtheim Keep` shows, the log says `the player
+   corrected 'Balltime Keep' to Valtheim Keep`, and the NPC uses the right name.

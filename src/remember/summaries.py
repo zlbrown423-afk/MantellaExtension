@@ -107,6 +107,10 @@ class Summaries(Remembering):
                 kept = lw.summary_lines(world_id, self.__lw_folder(conversation_summary_file), paragraphs)
                 if kept is not None:
                     paragraphs = kept
+            if lw is not None and paragraphs and hasattr(lw, "summary_place_read"):  # LIVINGWORLD PATCH: invented places
+                grounded = lw.summary_place_read(world_id, paragraphs)                 # read as someone's claim
+                if grounded is not None:
+                    paragraphs = grounded
             if not paragraphs:
                 continue
             memory = "\n".join(paragraphs)
@@ -349,7 +353,14 @@ class Summaries(Remembering):
         while True:
             try:
                 if len(npc_info.messages) >= min_messages:
-                    summary = self.summarize_conversation(npc_info.messages.transform_to_dict_representation(npc_info.messages.get_talk_only()), prompt)
+                    lw = self.__living_world()  # LIVINGWORLD PATCH: place names nobody has found stay claims (grounding/)
+                    talk = npc_info.messages.transform_to_dict_representation(npc_info.messages.get_talk_only())
+                    if lw is not None and hasattr(lw, "summary_place_hint"):
+                        transcript = talk if isinstance(talk, str) else str(talk)
+                        prompt = prompt + (lw.summary_place_hint(world_id, transcript) or "")
+                    summary = self.summarize_conversation(talk, prompt)
+                    if summary and lw is not None and hasattr(lw, "summary_place_guard"):
+                        summary = lw.summary_place_guard(world_id, "", summary) or summary
                     # Prepend timestamp to summary if available
                     if summary and end_timestamp is not None and self.__config.memory_prompt_datetime_prefix:
                         timestamp_prefix = self.__format_timestamp(end_timestamp)
