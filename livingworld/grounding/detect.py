@@ -55,6 +55,7 @@ TITLES = {"king", "queen", "general", "commander", "legate", "jarl", "captain", 
           "countess", "high", "prince", "princess", "guardsman", "guard", "father", "mother", "uncle", "aunt",
           "old", "young", "little", "big", "mistress", "madam", "madame", "dame", "arch-mage", "archmage", "court"}
 NEAR_CUTOFF = 0.85          # "Cunning Brew Meadery" -> Honningbrew Meadery
+SUGGEST_CUTOFF = 0.6        # a guess shown to the player, who confirms it or spells the name
 NEAR_CUTOFF_SAME_START = 0.75   # "Haunting Brew Metery" -> Honningbrew Meadery (same first letter)
 
 
@@ -188,12 +189,11 @@ def _squash(name: str) -> str:
     return re.sub(r"[^a-z]", "", norm(name))
 
 
-def _near(name: str, g: Gazetteer) -> Place | None:
-    """A misheard or misspelt real place ("Dragon's Reach", "Haunting Brew Metery"), or None."""
+def _best(name: str, g: Gazetteer) -> tuple[Place | None, float]:
     import difflib
     want = _squash(name)
     if len(want) < 6:
-        return None
+        return None, 0.0
     best, score = None, 0.0
     for key, bucket in g.places.items():
         have = _squash(key)
@@ -202,12 +202,30 @@ def _near(name: str, g: Gazetteer) -> Place | None:
         r = difflib.SequenceMatcher(None, want, have).ratio()
         if r > score:
             best, score = bucket[0], r
+    return best, score
+
+
+def _near(name: str, g: Gazetteer) -> Place | None:
+    """A misheard or misspelt real place ("Dragon's Reach", "Haunting Brew Metery"), or None."""
+    best, score = _best(name, g)
     if best is None:
         return None
+    want = _squash(name)
     same_start = _squash(best.name)[:1] == want[:1]
     if score >= NEAR_CUTOFF or (same_start and score >= NEAR_CUTOFF_SAME_START):
         return best
     return None
+
+
+def suggest(name: str, g: Gazetteer | None = None, cutoff: float = SUGGEST_CUTOFF) -> Place | None:
+    """The real place a name most likely was, looser than ``_near``: only ever offered to the player as a question
+    ("Did you mean Valtheim Keep?"), never taken as meant."""
+    g = g or gazetteer()
+    near = _near(name, g)
+    if near is not None:
+        return near
+    best, score = _best(name, g)
+    return best if best is not None and score >= cutoff else None
 
 
 def unverified(text: str, people: set[str] | None = None, g: Gazetteer | None = None) -> list[Mention]:

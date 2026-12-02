@@ -1487,6 +1487,45 @@ bridge and the E0 custody rules). Migration 033 still runs.
 2. Have someone report a theft to an NPC guard sergeant while you are there: a matter opens (`list`). Complaints
    made to the player are not read (the player has no extraction call).
 3. Hear the same rumour from two people: `who_knows` shows one claim with a chain, not two.
+
+## Plains Wardens detachments, phase 1: the Riften Undercover Watch (`livingworld/wardens/`)
+
+Design doc: https://claude.ai/artifact/6YQwSqDFkZqA6KCFUkAFKH. OFF unless `MANTELLA_LW_WARDENS=1` (test commands off
+with `MANTELLA_LW_WARDENS_DEBUG=0`). Migration 035 (`035_wardens_core.sql`).
+
+* **Detachments** come from `wardens/data/detachments.json` (first: Riften, commander Grelka, six posts with the
+  brief's staffing: Marketplace 2, canal and docks 2, Mistveil Keep 1, Bee and Barb 1, Ratway entrance 1, city
+  gate 1). Counts are data; `deploy N` takes any count up to the 12 actors LWRiftenWatch.esp provides.
+* **Roster** = the territory garrison roster (`garrison_assignment`, site key `det:riften`, faction `wardens`), so a
+  person holds one posting anywhere. The commander is the posting with rank `commander`.
+* **Shifts** (`patrol_shift`): a post with staff 2 is kept day and night, staff 1 keeps the post's day hours. The
+  start-conversation reply sends every plugin actor's post and hours (`mantella_lw_wardens_shifts`); the plugin
+  keeps time between conversations.
+* **Cover identities** (`cover_identity`, `cover_knowledge`): each undercover Warden passes as a Riften city guard.
+  Fellow Wardens, the commander and the player know the truth (origin assigned / commander / player); anyone else
+  only through a recorded way (told, deduced, witnessed, exposed).
+* **Prompts**: a Warden gets both identities, post, shift (on or off duty now), colleagues, and who in the room must
+  be kept in the dark; the commander gets the roster; a person who knows a present Warden's secret is reminded of
+  it; everyone else gets nothing from here (the Riften uniform attitudes still apply, which is the cover working).
+* **Phase 2, the commander's command** (`wardens/command.py`, `words.py`, `orders.py`): every outcome is a
+  `command_decision` row with its authority level and reason. The authority table (`wardens/data/authority.json`,
+  the brief's Part III) says what a commander does alone, under conditions, or only with the player's word. Spoken
+  orders to a commander who is in the conversation: "take command of the Riften detachment" (deploys it under the
+  person addressed), "put Haldor on the gate" (refused with a reason and an alternative if the Warden is unfit, the
+  post unknown, or it would leave a post unguarded; "I insist" overrides the last), "raid the Ratway" (Grelka's
+  doctrine objects unless the player insists; never with fewer than 4 fit Wardens; recorded as planned, nothing is
+  carried out before phase 4), "you have my permission" / "request denied" (answers the latest pending request).
+  Once per conversation each commander covers any post left with nobody fit for duty with a spare from a doubled
+  post. The commander's prompt lists her authority, the last decisions (within a day) and pending requests.
+
+Test commands (said or typed in a conversation): `debug wardens status | deploy [N] | appoint | shift <name> <post>
+[start end] | tell <name> | recall`. Developer tool: `python -m livingworld.wardens.dev plan [--count N]`,
+`python -m livingworld.wardens.dev --db "<world>.sqlite" status` (opens the save read-only, no migration).
+
+Not built yet (later phases): incidents with provenance, quest templates
+(LWWardensOps.esp), the offscreen tick, couriers. Game side: `Tools/LWRiftenWatch` in Mantella-Spell (spec only until
+built on the PC).
+
 ## Law: the legal code, offices and what people know of it (J1, `livingworld/law/`)
 
 Phase J1 of the legal system (design doc https://claude.ai/artifact/Qt2sHKnsL4PN6GMaCxpNKi). **Off unless
@@ -1521,7 +1560,7 @@ offense bribery | bench --hold Whiterun [--db World.sqlite] | lines --hold "The 
 In game (Riften, flag on): ask a guard "can you arrest someone for bribery?" and a farmer the same question. The guard
 should explain warrants and the two-day hearing; the farmer should know only that a guard needs a reason, and say so.
 
-## World grounding: real places, invented ones kept as claims (migration 035)
+## World grounding: real places, invented ones kept as claims (migration 036)
 
 The Beanery (Dec 1, Riften Ratway): asked where people talk, Dirge said "Try the Beanery ... look for a pair of
 Nords there". No such place exists. Nothing in his prompt named Riften's real taverns, so the dialogue model filled
@@ -1551,6 +1590,15 @@ the gap; Mjoll repeated it, and Mantella's summary kept "the Beanery" as a Rifte
   says whether they made it up on purpose (`intent` lie/story/joke/sincere; a lie reads "a place I made up").
 - Nothing ever turns a claim into a place: it is not in the gazetteer, gets no map marker, and `exists_in_game`
   becomes 1 only if a later scan of the installed game finds the name (a mod added it).
+- **Misheard names, put right out loud** (`grounding/correction.py`): when you say a place the game does not have,
+  an in-game line asks `[Place] Did you mean Valtheim Keep? If "Balltime Keep" is wrong, say "I meant Valtheim Keep".`
+  (or, with no likely match, to say "I meant" and spell it). Corrections the player can say: "I didn't mean Balltime
+  Keep, I meant V-A-L-T-H-E-I-M Keep", "You heard me wrong. V A L T H E I M", "That's not what I said, I said
+  Valtheim Keep", "No, Honningbrew: H O N N I N G B R E W" (letter names like "vee ay el" work too). Right after the
+  prompt a bare spelling is enough. The correction is kept (`place_correction`, on this timeline), this
+  conversation's stored lines are rewritten (`utterance_correction`, source player_confirmed, raw text kept), every
+  NPC present is told the right name, the misheard name is never kept as anyone's invented place, and summaries read
+  the real name. The prompt is shown with the `[Mic]` lines (same keys, no Papyrus change).
 
 Off: `MANTELLA_LW_GROUNDING=0` (no prompt block, no checks, no rewriting). Timing (tests): ~0.05 ms per NPC line,
 ~0.2 ms per prompt block, ~11 ms to build the gazetteer once per process; real corpus 0.32 ms per multi-sentence
@@ -1563,3 +1611,6 @@ reply.
 2. If an NPC still invents a place, the Mantella log shows `Living World grounding: <NPC> named '<name>', which
    the game does not have`; on your next line the NPC corrects or stands by it, and a companion doubts it.
 3. Talk to Mjoll again: her summary memory reads "a place Dirge called 'the Beanery' (nobody has found such a place)".
+4. Say a place badly on purpose ("Take me to Balltime Keep"): the `[Place] Did you mean ...` line shows. Answer
+   "You heard me wrong, V A L T H E I M": `[Place] Corrected: Valtheim Keep` shows, the log says `the player
+   corrected 'Balltime Keep' to Valtheim Keep`, and the NPC uses the right name.

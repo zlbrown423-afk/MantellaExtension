@@ -27,6 +27,25 @@ CREATE TABLE place_claim (
 CREATE INDEX place_claim_key ON place_claim(name_key, game_time);
 CREATE INDEX place_claim_conv ON place_claim(conv_id);
 
+-- The player correcting a misheard name out loud ("I didn't mean Balltime Keep, I said V-A-L-T-H-E-I-M Keep"):
+-- from then on, on this timeline, the heard name is not a claim but a mishearing of ``meant``.
+CREATE TABLE place_correction (
+  corr_id      INTEGER PRIMARY KEY,
+  timeline_id  INTEGER NOT NULL DEFAULT 1 REFERENCES timeline(timeline_id),
+  heard        TEXT NOT NULL,                 -- as it was heard and repeated ("Balltime Keep")
+  heard_key    TEXT NOT NULL,                 -- norm(heard)
+  meant        TEXT NOT NULL,                 -- the real name ("Valtheim Keep")
+  spelled      TEXT,                          -- the letters the player spelled, if any ("VALTHEIM")
+  conv_id      INTEGER REFERENCES conversation(conv_id),
+  utt_id       INTEGER REFERENCES utterance(utt_id),       -- the player's correcting line
+  game_time    REAL NOT NULL
+) STRICT;
+CREATE INDEX place_correction_key ON place_correction(heard_key, game_time);
+
+CREATE VIEW v_place_correction AS
+SELECT c.* FROM place_correction c
+JOIN v_timeline_scope s ON s.timeline_id = c.timeline_id AND c.game_time <= s.cutoff_gt;
+
 -- How far the one-time scan of older lines has read (utterance ids), so it never runs twice.
 CREATE TABLE place_claim_scan (
   id          INTEGER PRIMARY KEY CHECK (id = 1),
@@ -35,6 +54,8 @@ CREATE TABLE place_claim_scan (
 
 CREATE VIEW v_place_claim AS
 SELECT c.* FROM place_claim c
-JOIN v_timeline_scope s ON s.timeline_id = c.timeline_id AND c.game_time <= s.cutoff_gt;
+JOIN v_timeline_scope s ON s.timeline_id = c.timeline_id AND c.game_time <= s.cutoff_gt
+WHERE NOT EXISTS (SELECT 1 FROM place_correction k JOIN v_timeline_scope s2 ON s2.timeline_id = k.timeline_id
+                  AND k.game_time <= s2.cutoff_gt WHERE k.heard_key = c.name_key);
 
-INSERT INTO schema_version(version, note) VALUES (35, 'world grounding: attributed place claims for places the game does not have');
+INSERT INTO schema_version(version, note) VALUES (36, 'world grounding: attributed place claims for places the game does not have');

@@ -1,0 +1,16 @@
+{
+  "_about": "What a detachment commander may decide alone (independent), only when the listed conditions hold (conditional), or only with the player's say (player). From the user's brief, Part III. Edit freely: a level changes how the rules treat that decision from the next decision on. Conditions: min_available = at least that many Wardens available; max_risk = the decision's risk (0-1) at most this.",
+  "decisions": {
+    "change_patrol":       {"level": "independent", "words": "change patrol routes"},
+    "assign_soldier":      {"level": "independent", "words": "assign Wardens to posts and duties"},
+    "investigate":         {"level": "independent", "words": "conduct routine investigations"},
+    "interview_witness":   {"level": "independent", "words": "interview witnesses"},
+    "protect_civilian":    {"level": "independent", "words": "protect civilians and witnesses"},
+    "request_reinforcements": {"level": "independent", "words": "request reinforcements"},
+    "security_meeting":    {"level": "conditional", "words": "organise local security meetings", "min_available": 4, "max_risk": 0.3},
+    "dangerous_raid":      {"level": "player", "words": "conduct dangerous raids"},
+    "major_operation":     {"level": "player", "words": "start major military operations"},
+    "change_alliance":     {"level": "player", "words": "change faction alliances"},
+    "declare_war":         {"level": "player", "words": "declare war or occupy territory"}
+  }
+}

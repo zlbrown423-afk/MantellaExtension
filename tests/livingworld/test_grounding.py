@@ -291,9 +291,9 @@ def test_prompt_lines_are_short_and_keep_lies_allowed():
     assert P.lines("Some Mod Cell Nobody Knows", "Dirge")[-1].startswith("When Dirge")   # rule line still there
 
 
-def test_migration_035_is_additive_and_scoped_to_the_timeline(store, ratway):
+def test_migration_036_is_additive_and_scoped_to_the_timeline(store, ratway):
     with store.reading() as db:
-        assert 35 in {r[0] for r in db.execute("SELECT version FROM schema_version")}
+        assert 36 in {r[0] for r in db.execute("SELECT version FROM schema_version")}
         cols = {r[1] for r in db.execute("PRAGMA table_info(place_claim)")}
     assert {"said_by_id", "origin_claim_id", "intent", "exists_in_game", "heard_by_json"} <= cols
     with store.transaction() as db:
@@ -442,3 +442,93 @@ def test_data_folder_found_from_env_or_above_the_mod_folder(tmp_path, monkeypatc
     assert R.data_folder(str(tmp_path / "Vortex" / "Mantella-1")) is None      # staging: nothing above it
     monkeypatch.setenv(R.DATA_ENV, str(game))
     assert R.data_folder(str(tmp_path / "Vortex" / "Mantella-1")) == game
+
+
+# ---------------------------------------------------------------- the player putting a misheard name right, out loud
+from livingworld.grounding import correction as K  # noqa: E402
+
+
+@pytest.mark.parametrize("text, meant, spelled, heard", [
+    ("I didn't mean Balltime Keep, I meant V-A-L-T-H-E-I-M Keep.", "Valtheim Keep", "VALTHEIM", "Balltime Keep"),
+    ("You heard me wrong. V A L T H E I M.", "Valtheim Keep", "VALTHEIM", None),
+    ("That's not what I said, I said Valtheim Keep.", "Valtheim Keep", None, None),
+    ("You misheard me, it's Dragonsreach.", "Dragonsreach", None, None),
+    ("No, Honningbrew: H O N N I N G B R E W.", "Honningbrew Meadery", "HONNINGBREW", None),
+    ("you heard me wrong vee ay el tee aitch ee eye em keep", "Valtheim Keep", "VALTHEIM", None),
+])
+def test_spoken_corrections_are_read(text, meant, spelled, heard):
+    sp = K.parse(text)
+    assert sp is not None and sp.spelled == spelled and sp.heard == heard
+    assert K.resolve(sp).name == meant
+
+
+@pytest.mark.parametrize("text", ["No, I'm fine.", "Let's go to the Bee and Barb.", "I see a bee over there",
+                                  "Did you say something?"])
+def test_ordinary_lines_are_not_corrections(text):
+    assert K.parse(text) is None
+
+
+def test_a_bare_spelling_counts_only_after_the_game_asked():
+    assert K.parse("V A L T H E I M") is None
+    assert K.resolve(K.parse("V A L T H E I M", expecting=True)).name == "Valtheim Keep"
+
+
+def _lw_in_ratway(store, ratway, monkeypatch):
+    from types import SimpleNamespace
+    from livingworld.integration import LivingWorld
+    lw = LivingWorld.__new__(LivingWorld)
+    lw.enabled, lw.grounding, lw.conv_id, lw.errors, lw.store = True, True, ratway["conv"], 0, store
+    lw._grounding_scanned, lw._place_told, lw._place_notes, lw._place_hud = set(), set(), [], []
+    lw._place_pending, lw._place_people, lw._tone_hud = None, None, []
+    monkeypatch.setattr(lw, "_store_for", lambda world_id: store, raising=False)
+    chars = [SimpleNamespace(name="Zachary Lex", ref_id="p", is_player_character=True),
+             SimpleNamespace(name="Dirge", ref_id="d", is_player_character=False)]
+    npcs = SimpleNamespace(get_player_character=lambda: chars[0], get_all_characters=lambda: chars)
+    ctx = SimpleNamespace(npcs_in_conversation=npcs, game_days=89.0, location="The Ragged Flagon")
+    lw._npc_ids = {"p": ratway["player"], "d": ratway["dirge"]}
+    return lw, ctx
+
+
+def test_player_correction_rewrites_the_conversation_and_stops_a_new_place(store, ratway, monkeypatch):
+    lw, ctx = _lw_in_ratway(store, ratway, monkeypatch)
+    with store.transaction() as db:
+        say(db, ratway["conv"], 1, ratway["player"], "Meet me at Balltime Keep.")
+        r = line(db, ratway, 2, "dirge", "Balltime Keep? I'll see you at Balltime Keep then.")
+    assert [x.name for x in r.recorded] == ["Balltime Keep"]          # kept as Dirge's claim, so far
+    lw._place_player("I didn't mean Balltime Keep, I meant V-A-L-T-H-E-I-M Keep.", ctx)
+    assert lw.tone_hud_lines() == ["[Place] Corrected: Valtheim Keep (not Balltime Keep)."]
+    assert any("not 'Balltime Keep' but Valtheim Keep (spelled V-A-L-T-H-E-I-M)" in str(n) for n in lw._place_notes)
+    with store.reading() as db:
+        texts = [r[0] for r in db.execute("SELECT text FROM v_utterance WHERE conv_id = ? ORDER BY seq",
+                                          (ratway["conv"],))]
+        raws = [r[0] for r in db.execute("SELECT raw_text FROM v_utterance WHERE conv_id = ? ORDER BY seq",
+                                         (ratway["conv"],))]
+        assert texts == ["Meet me at Valtheim Keep.", "Valtheim Keep? I'll see you at Valtheim Keep then."]
+        assert raws[0] == "Meet me at Balltime Keep."                 # what was heard is kept
+        assert C.claims_on_timeline(db)[0] == {}                      # no longer anyone's invented place
+        again = line(db, ratway, 3, "mjoll", "Balltime Keep is a long walk.")
+    assert again.recorded == [] and again.near == [("Balltime Keep", "Valtheim Keep")]
+    assert lw.summary_place_guard("w", "", "They agreed to meet at Balltime Keep.") == \
+        "They agreed to meet at Valtheim Keep."
+    assert "'balltime keep' means Valtheim Keep" in lw.summary_place_hint("w", "Dirge: see you at Balltime Keep")
+
+
+def test_an_unknown_place_from_the_player_asks_in_game_and_a_spelling_answers(store, ratway, monkeypatch):
+    lw, ctx = _lw_in_ratway(store, ratway, monkeypatch)
+    lw._place_player("Take me to Balltime Keep.", ctx)
+    assert lw.tone_hud_lines() == ['[Place] Did you mean Valtheim Keep? If "Balltime Keep" is wrong, '
+                                   'say "I meant Valtheim Keep".']
+    lw._place_player("V A L T H E I M", ctx)                          # the answer, spelled
+    assert lw.tone_hud_lines() == ["[Place] Corrected: Valtheim Keep (not Balltime Keep)."]
+    with store.reading() as db:
+        assert C.corrections_on_timeline(db) == {"balltime keep": "Valtheim Keep"}
+
+
+def test_no_prompt_for_real_places_or_someone_elses_invention(store, ratway, monkeypatch):
+    lw, ctx = _lw_in_ratway(store, ratway, monkeypatch)
+    with store.transaction() as db:
+        line(db, ratway, 1, "dirge", DIRGE_LINE)
+    lw._place_player("Where is the Beanery, then?", ctx)              # Dirge's claim, not a mishearing
+    lw._place_player("Let's go to the Bee and Barb.", ctx)
+    lw._place_player("I said hello to you.", ctx)
+    assert lw.tone_hud_lines() == [] and lw._place_notes == []

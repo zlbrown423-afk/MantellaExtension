@@ -9,7 +9,7 @@ as a fact about Riften.
 
 What this module does with such a name (``detect.py`` finds it):
 
-1. **Records it as a claim** (``place_claim``, migration 035): who said it, where, in which conversation and
+1. **Records it as a claim** (``place_claim``, migration 036): who said it, where, in which conversation and
    line, who heard it, and the first time anyone said it (``origin_claim_id``). A repeat by someone else is a
    new row pointing at the origin, so "Mjoll repeated Dirge's tip" is on record and Dirge stays its author.
 2. **Tells the dialogue model, privately, on the player's next line**: the speaker learns there is no such place
@@ -110,6 +110,9 @@ def check_line(db, text: str, speaker_id: int, people: set[str], conv_id: int | 
             result.verified.append(m.name)
     for key, name in repeats(text, known):
         found.setdefault(key, name)
+    fixed = corrections_on_timeline(db)
+    for key in [k for k in found if k in fixed]:
+        result.near.append((found.pop(key), fixed[key]))   # the player already said what they meant
     if not found:
         return result
     timeline = _timeline(db)
@@ -211,7 +214,8 @@ def claims_for_conversation(db, conv_id: int) -> tuple[dict[str, str], dict[str,
             "SELECT c.name_key, n.display_name, COALESCE(o.intent, c.intent) FROM place_claim c"
             " LEFT JOIN place_claim o ON o.claim_id = c.origin_claim_id"
             " JOIN npc n ON n.npc_id = COALESCE(o.said_by_id, c.said_by_id)"
-            " WHERE c.conv_id = ? AND c.exists_in_game = 0 ORDER BY c.claim_id", (conv_id,)).fetchall():
+            " WHERE c.conv_id = ? AND c.exists_in_game = 0 AND NOT EXISTS (SELECT 1 FROM v_place_correction k"
+            " WHERE k.heard_key = c.name_key) ORDER BY c.claim_id", (conv_id,)).fetchall():
         names.setdefault(key, origin_name)
         intents.setdefault(key, intent)
     return names, intents
@@ -226,6 +230,70 @@ def claims_on_timeline(db) -> tuple[dict[str, str], dict[str, str]]:
         names.setdefault(key, origin_name)
         intents.setdefault(key, intent)
     return names, intents
+
+
+def corrections_on_timeline(db) -> dict[str, str]:
+    """heard_key -> the real name the player said they meant, on this timeline."""
+    out: dict[str, str] = {}
+    for key, meant in db.execute("SELECT heard_key, meant FROM v_place_correction ORDER BY game_time, corr_id").fetchall():
+        out[key] = meant
+    return out
+
+
+def apply_corrections(text: str, corrections: dict[str, str]) -> str:
+    """Every mention of a misheard name the player corrected reads as the real name."""
+    if not text or not corrections:
+        return text
+    out = text
+    for key, meant in corrections.items():
+        out = re.sub(rf"(?<![A-Za-z'])(?:the\s+)?{re.escape(key)}(?![A-Za-z])", meant, out, flags=re.IGNORECASE)
+    return out
+
+
+def record_correction(db, heard: str, meant: str, spelled: str | None, conv_id: int | None, game_time: float,
+                      utt_id: int | None = None) -> int:
+    """The player said ``heard`` was a mishearing of ``meant``: keep the correction (on this timeline), so the misheard
+    name is never kept as a place anyone made up, and rewrite it in this conversation's stored lines (the raw text
+    stays in utterance.raw_text). Returns how many stored lines were rewritten."""
+    from livingworld.memory import corrections
+    key = norm(heard)
+    if not key or key == norm(meant):
+        return 0
+    db.execute("INSERT INTO place_correction (timeline_id, heard, heard_key, meant, spelled, conv_id, utt_id, game_time)"
+               " VALUES (?,?,?,?,?,?,?,?)", (_timeline(db), heard, key, meant, spelled, conv_id, utt_id, game_time))
+    if conv_id is None:
+        return 0
+    fixed = {key: meant}
+    rewritten = 0
+    for uid, text in db.execute("SELECT utt_id, text FROM v_utterance WHERE conv_id = ? ORDER BY utt_id",
+                                (conv_id,)).fetchall():
+        new = apply_corrections(text or "", fixed)
+        if new != text:
+            try:
+                corrections.correct(db, uid, new, source="player_confirmed",
+                                    note=f"grounding: the player said '{heard}' was a mishearing of {meant}")
+                rewritten += 1
+            except ValueError:
+                pass
+    return rewritten
+
+
+def correction_note(player: str, heard: str, meant: str, spelled: str | None) -> str:
+    """Said aloud, so everyone present hears it."""
+    spelt = f" (spelled {'-'.join(spelled)})" if spelled else ""
+    return (f"({player} corrects a misheard name: not '{heard}' but {meant}{spelt}. '{heard}' was a mishearing, not a "
+            f"place anyone made up; call it {meant} from now on.)")
+
+
+def hud_ask(heard: str, real: str | None) -> str:
+    """The in-game prompt after the player named a place the game does not have."""
+    if real:
+        return f'[Place] Did you mean {real}? If "{heard}" is wrong, say "I meant {real}".'
+    return f'[Place] "{heard}" is not a known place. Misheard? Say "I meant" and spell it.'
+
+
+def hud_done(heard: str, meant: str) -> str:
+    return f"[Place] Corrected: {meant} (not {heard})."
 
 
 def set_intent(db, conv_id: int, speaker_id: int, name: str, intent: str) -> int:

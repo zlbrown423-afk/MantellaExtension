@@ -49,6 +49,8 @@ from livingworld.evidence import enabled as evidence_enabled, prompts as evidenc
 from livingworld.territory import territory_debug_enabled, territory_enabled
 from livingworld.territory import debug as territory_debug, gossip as territory_gossip, ingest as territory_ingest
 from livingworld.territory import prompts as territory_prompts, records as territory_records
+from livingworld.wardens import wardens_debug_enabled, wardens_enabled
+from livingworld.wardens import debug as wardens_debug, prompts as wardens_prompts
 from livingworld.continuity import continuity_enabled, service as continuity
 from livingworld.continuity import resume as conv_resume
 from livingworld.spatial import spatial_enabled, service as spatial_service
@@ -294,6 +296,10 @@ class LivingWorld:
         self.territory = enabled and territory_enabled()   # camps held by the Thalmor/Wardens (livingworld/territory); OFF unless MANTELLA_LW_TERRITORY=1
         self.territory_debug = enabled and territory_debug_enabled()
         self._territory_refreshed: int | None = None    # conv_id whose news was spread
+        self.wardens = enabled and wardens_enabled()   # Plains Wardens detachments (livingworld/wardens); OFF unless MANTELLA_LW_WARDENS=1
+        self.wardens_debug = enabled and wardens_debug_enabled()
+        self._wardens_seen: tuple | None = None          # (conv_id, player line) whose orders were read
+        self._wardens_refreshed: int | None = None       # conv_id whose detachments were looked after
         self.law = enabled and law_enabled()       # legal code + legal knowledge by role (livingworld/law); OFF unless MANTELLA_LW_LAW=1
         self._squad_notes: list[str] = []          # for the dialogue model with the player's next line
         self._squad_seen: tuple[int, str] | None = None   # (conversation, player line) already read for squad words
@@ -303,6 +309,8 @@ class LivingWorld:
         self._place_notes: list[str] = []            # private notes after an NPC named a place the game does not have
         self._place_people: set[str] | None = None   # names of people, so 'ask Vekel' is not taken for a place
         self._place_told: set[tuple[str, str]] = set()  # near-miss names already corrected this conversation
+        self._place_pending: tuple[str, str | None] | None = None   # (unknown place name the player said, likely real one)
+        self._place_hud: list[str] = []               # in-game prompt lines, shown with the [Mic] lines
         self._grounding_scanned: set[str] = set()     # world databases whose older lines have been scanned once
         self.decency = enabled and decency.enabled()   # guards tell a naked player to cover up; MANTELLA_LW_DECENCY=0 off
         self.summary_rollback = enabled and os.environ.get("MANTELLA_LW_SUMMARY_ROLLBACK", "").strip().lower() not in {
@@ -645,6 +653,8 @@ class LivingWorld:
         self._place_notes = []
         self._place_people = None
         self._place_told = set()
+        self._place_pending = None
+        self._place_hud = []
         self._squad_notes = []
         self._squad_seen = None
         self._floor = party.Floor()
@@ -798,6 +808,11 @@ class LivingWorld:
                 result = territory_debug.run(db, command, npc_id, context.game_days)
             if result:
                 logger.log(23, f"Living World territory test command: {result}")
+        if self.wardens_debug and hidden:
+            with self.store.transaction() as db:
+                result = wardens_debug.run(db, command, npc_id, context.game_days)
+            if result:
+                logger.log(23, f"Living World Wardens test command: {result}")
         if self.diplomacy_debug and hidden:
             present_ids = [self._npc_ids.get(c.ref_id) or self._register(c, context.game_days)
                            for c in context.npcs_in_conversation.get_all_characters()]
@@ -926,6 +941,7 @@ class LivingWorld:
         self._refresh_work(now)
         self._refresh_lordship(now)
         self._refresh_territory(now)
+        self._refresh_wardens(now)
         self._refresh_diplomacy(now, list(present))
         self._refresh_evidence(now)
         scene = self._scene(player_id, player.name if player else "the player", list(present))
@@ -1010,6 +1026,11 @@ class LivingWorld:
             camps = self._territory_lines(npc_id, character.name, now)
             if camps:
                 blocks.append(f"The camps and who holds them, and {character.name}:\n" + "\n".join(f"- {line}" for line in camps))
+            wardens = self._wardens_lines(npc_id, character.name, list(present),
+                                          player.name if player is not None else "the player")
+            if wardens:
+                blocks.append(f"The Plains Wardens' detachments, and {character.name} (secret; see who may hear it):\n"
+                              + "\n".join(f"- {line}" for line in wardens))
             law = self._legal_lines(npc_id, character, now)
             if law:
                 blocks.append(f"The law, as {character.name} knows it:\n" + "\n".join(f"- {line}" for line in law))
@@ -1078,6 +1099,7 @@ class LivingWorld:
         squad = squad + self._cavalry_notes(text, context)
         squad = squad + self._spatial_notes(text, context)
         squad = squad + self._topic_notes(text, context)
+        squad = squad + self._wardens_notes(text, context)
         if not self.guard or self.conv_id is None or context is not self._context or not text:
             return squad
         scene = self._guard_scene()
@@ -1260,8 +1282,10 @@ class LivingWorld:
         return notes
 
     def tone_hud_lines(self) -> list[str]:
-        lines = getattr(self, "_tone_hud", None) or []
+        """In-game lines shown with the [Mic] lines this turn: the tone verdict, then any place-name prompt."""
+        lines = (getattr(self, "_tone_hud", None) or []) + (getattr(self, "_place_hud", None) or [])
         self._tone_hud = []
+        self._place_hud = []
         return lines
 
     @_never_raises
@@ -1752,6 +1776,64 @@ class LivingWorld:
             logger.exception("Living World: lordship prompt lines failed; carrying on")
             return []
 
+    # ---- Plains Wardens detachments (livingworld/wardens) ----
+    def _refresh_wardens(self, now: float) -> None:
+        """Once per conversation: each commander covers any post left with nobody fit for duty (wardens/command.py)."""
+        if not self.wardens or self.store is None or self._wardens_refreshed == self.conv_id:
+            return
+        self._wardens_refreshed = self.conv_id
+        try:
+            from livingworld.wardens import command as wardens_command, store as wardens_store
+            with self.store.transaction() as db:
+                for det in wardens_store.detachments(db):
+                    for v in wardens_command.rebalance(db, det, now):
+                        logger.log(23, f"Living World Wardens: {det.name}: {v.reason}")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: Wardens upkeep failed; carrying on")
+
+    def _wardens_notes(self, text: str, context: Any) -> list[str]:
+        """The player's orders to a detachment commander in this conversation, decided by the rules (wardens/command.py),
+        as notes for the dialogue model so the commander answers with the decision and its reason."""
+        if not self.wardens or self.store is None or self.conv_id is None or context is not self._context or not text:
+            return []
+        if debug_lines.is_debug(text) or self._wardens_seen == (self.conv_id, text):
+            return []
+        self._wardens_seen = (self.conv_id, text)
+        from livingworld.wardens import orders as wardens_orders, words as wardens_words
+        found = wardens_words.orders(text)
+        if not found:
+            return []
+        try:
+            now = context.game_days
+            people = {self._npc_ids.get(c.ref_id) or self._register(c, now): c.name
+                      for c in context.npcs_in_conversation.get_all_characters() if not c.is_player_character}
+            with self.store.transaction() as db:
+                notes = wardens_orders.apply(db, found, people, now)
+            for n in notes:
+                logger.log(23, f"Living World Wardens: {n}")
+            return notes
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: Wardens orders failed; carrying on")
+            return []
+
+    def _wardens_lines(self, npc_id: int, name: str, present: list[int], player_name: str) -> list[str]:
+        """A Warden's two identities and post, a commander's detachment, or a secret this NPC holds about someone here."""
+        if not self.wardens or self.store is None:
+            return []
+        try:
+            hour = getattr(self._context, "ingame_time", None)
+            if hour is None and self._context is not None:
+                hour = (self._context.game_days % 1) * 24
+            with self.store.reading() as db:
+                return wardens_prompts.lines(db, npc_id, name, present, hour, player_name,
+                                             self._context.game_days if self._context is not None else None)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: Wardens prompt lines failed; carrying on")
+            return []
+
     def _companion_lines(self, character: Any, npc_id: int, squad_lines: list[str], player_id: int | None,
                          player_name: str) -> list[str]:
         """Following the player is a settled state, not news (memory/routine.py), and what they agreed to do with the
@@ -2218,6 +2300,14 @@ class LivingWorld:
         wanting = self._wants_a_word()
         if wanting:
             keys[KEY_WANTS_A_WORD] = wanting
+        if self.wardens and self.store is not None:
+            try:
+                from livingworld.wardens import sync as wardens_sync
+                with self.store.reading() as db:
+                    keys.update(wardens_sync.keys(db))   # who stands where (LWRiftenWatch.esp)
+            except Exception:
+                self.errors += 1
+                logger.exception("Living World: could not send the Wardens' shifts; carrying on")
         keys[fog.KEY_FOG_ON] = bool(self.fog)
         if self.fog and self.store is not None:
             try:
@@ -2375,6 +2465,8 @@ class LivingWorld:
         own introduction included. The system prompt is written once per conversation, so this is how a name
         learned mid-conversation reaches it."""
         identity, self._identity_notes = self._identity_notes, []
+        if self.grounding and self.conv_id is not None and context is self._context and text and text.strip():
+            self._place_player(text.strip(), context)
         places, self._place_notes = self._place_notes, []
         identity = identity + places
         if not self._fog_active() or self.conv_id is None or context is not self._context:
@@ -2390,6 +2482,79 @@ class LivingWorld:
                         logger.log(23, f"Living World guard names: {line}")
         notes, self._fog_notes = self._fog_notes, []
         return identity + notes
+
+    def _place_player(self, text: str, context: Any) -> None:
+        """The player's line, for place names. A correction ("I didn't mean Balltime Keep, I meant V-A-L-T-H-E-I-M
+        Keep") is kept, rewrites the misheard words in this conversation and is told to everyone present. A place
+        name the game does not have gets an in-game prompt asking whether the player meant a real one."""
+        from livingworld.grounding import correction as place_correction
+        try:
+            g = place_gazetteer()
+            player = context.npcs_in_conversation.get_player_character()
+            player_name = player.name if player else "The player"
+            spoken = place_correction.parse(text, expecting=self._place_pending is not None)
+            if spoken is not None and self._place_correct(spoken, player_name, context, g):
+                return
+            asked = None
+            mentions = place_detect.find(text, self._ground_people(context), g)
+            claimed: set[str] = set()
+            if any(m.status == "unverified" for m in mentions):
+                with self.store.reading() as db:      # someone's claim already ("the Beanery"): not a mishearing
+                    claimed = set(place_claims.known_claim_keys(db)) | set(place_claims.corrections_on_timeline(db))
+            for m in mentions:
+                if m.status == "near" and m.place is not None:
+                    key = ("near", m.name.lower())
+                    if key not in self._place_told:
+                        self._place_told.add(key)
+                        self._place_notes.append(place_claims.near_note(m.name, m.place.name))
+                    asked = (m.name, m.place.name)
+                elif m.status == "unverified" and m.key not in claimed:
+                    near = place_detect.suggest(m.name, g)
+                    asked = (m.name, near.name if near is not None else None)
+            if asked is not None:
+                self._place_pending = asked
+                self._place_hud.append(place_claims.hud_ask(*asked))
+                logger.log(23, f"Living World grounding: the player said '{asked[0]}', not a known place"
+                               + (f" (likely {asked[1]})" if asked[1] else "") + "; asked in game")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not read the player's line for place names; carrying on")
+
+    def _place_correct(self, spoken: Any, player_name: str, context: Any, g: Any) -> bool:
+        """Act on a spoken correction. False when it was not one after all ("I said hello to you")."""
+        from livingworld.grounding import correction as place_correction
+        place = place_correction.resolve(spoken, g)
+        if place is not None:
+            meant = place.name
+        elif spoken.spelled and spoken.clear and len(spoken.spelled) >= 4:
+            meant = spoken.meant          # a name the game does not have, but the player spelled it out
+        else:
+            return False
+        heard = spoken.heard
+        if not heard and self._place_pending is not None:
+            heard = self._place_pending[0]
+        if not heard:
+            with self.store.reading() as db:
+                row = db.execute("SELECT name FROM v_place_claim WHERE conv_id = ? ORDER BY claim_id DESC LIMIT 1",
+                                 (self.conv_id,)).fetchone()
+            heard = row[0] if row else None
+        if not heard or place_detect.norm(heard) == place_detect.norm(meant):
+            if spoken.heard is None and self._place_pending is None:
+                return False
+            self._place_pending = None
+            self._place_hud.append(place_claims.hud_done(heard or meant, meant))
+            return True
+        with self.store.transaction() as db:
+            rewritten = place_claims.record_correction(db, heard, meant, spoken.spelled, self.conv_id,
+                                                       context.game_days)
+        self._place_pending = None
+        self._place_told.add(("near", heard.lower()))
+        self._place_notes.append(place_claims.correction_note(player_name, heard, meant, spoken.spelled))
+        self._place_hud.append(place_claims.hud_done(heard, meant))
+        logger.log(23, f"Living World grounding: the player corrected '{heard}' to {meant}"
+                       + (f" (spelled {spoken.spelled})" if spoken.spelled else "")
+                       + f"; {rewritten} stored line(s) rewritten")
+        return True
 
     def _ground_people(self, context: Any) -> set[str]:
         """Names of people (everyone in the world database and this conversation), read once per conversation."""
@@ -2459,10 +2624,11 @@ class LivingWorld:
             names, intents = (place_claims.claims_for_conversation(db, self.conv_id) if self.conv_id is not None
                               else ({}, {}))
             more, more_intents = place_claims.claims_on_timeline(db)
+            fixed = place_claims.corrections_on_timeline(db)
         for k, v in more.items():
             names.setdefault(k, v)
             intents.setdefault(k, more_intents.get(k, "unknown"))
-        out = place_claims.annotate(summary, names, None, intents)
+        out = place_claims.annotate(place_claims.apply_corrections(summary, fixed), names, None, intents)
         if out != summary:
             logger.log(23, "Living World grounding: marked invented place names in a new summary as claims")
         return out
@@ -2479,11 +2645,17 @@ class LivingWorld:
                 here, _ = place_claims.claims_for_conversation(db, self.conv_id)
                 for k, v in here.items():
                     names.setdefault(k, v)
+            fixed = place_claims.corrections_on_timeline(db)
         said = {k: v for k, v in names.items() if place_claims.repeats(transcript, [k])}
+        misheard = {k: v for k, v in fixed.items() if place_claims.repeats(transcript, [k])}
+        out = ""
+        if misheard:
+            out += ("\n\nThe player corrected misheard place names; write the real name: "
+                    + "; ".join(f"'{k}' means {v}" for k, v in misheard.items()) + ".")
         if not said:
-            return ""
+            return out
         listed = "; ".join(f"'{k}' (first said by {v})" for k, v in said.items())
-        return ("\n\nThese place names were said in the conversation but do not exist in the game: " + listed +
+        return out + ("\n\nThese place names were said in the conversation but do not exist in the game: " + listed +
                 ". In the summary, write each one only as something its speaker claimed or suggested "
                 "(\"Dirge suggested a place he called 'the Beanery'\"), never as a real place.")
 
@@ -2495,9 +2667,11 @@ class LivingWorld:
             return None
         with self._store_for(world_id).reading() as db:
             names, intents = place_claims.claims_on_timeline(db)
-        if not names:
+            fixed = place_claims.corrections_on_timeline(db)
+        if not names and not fixed:
             return None
-        out = [place_claims.annotate(line, names, None, intents) for line in lines]
+        out = [place_claims.annotate(place_claims.apply_corrections(line, fixed), names, None, intents)
+               for line in lines]
         return out if out != lines else None
 
     def _ground_scan_once(self, store: WorldStore) -> None:
