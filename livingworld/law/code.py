@@ -77,7 +77,7 @@ class Offense:
 
     def as_dict(self) -> dict:
         d = {"key": self.key, "name": self.name, "category": self.category, "severity": self.severity,
-             "elements": [{"key": e.key, "facet": e.facet, "text": e.text,
+             "elements": [{"key": e.key, "facet": e.facet, "label": e.text,
                            **({"aggravating_only": True} if e.aggravating_only else {})} for e in self.elements],
              "defenses": list(self.defenses), "penalties": self.penalties, "public": self.public}
         for k in ("lesser_included",):
@@ -98,7 +98,8 @@ class Offense:
 def offense_from(d: dict) -> Offense:
     return Offense(
         d["key"], d["name"], d.get("category", ""), d["severity"],
-        tuple(Element(e["key"], e["facet"], e["text"], bool(e.get("aggravating_only"))) for e in d["elements"]),
+        tuple(Element(e["key"], e["facet"], e.get("label") or e.get("text", ""), bool(e.get("aggravating_only")))
+              for e in d["elements"]),
         tuple(d.get("defenses") or ()), dict(d.get("penalties") or {}), d.get("public", ""),
         tuple(d.get("lesser_included") or ()), bool(d.get("requires_office")), bool(d.get("military")),
         bool(d.get("edict_only")), int(d.get("needs_findings") or 0), bool(d.get("severity_from_target")),
@@ -113,7 +114,7 @@ def _offenses_raw() -> dict:
 @functools.lru_cache(maxsize=1)
 def offenses() -> dict[str, Offense]:
     """Every offense defined, whatever code applies it."""
-    return {d["key"]: offense_from(d) for d in _offenses_raw()["offenses"]}
+    return {k: offense_from(dict(d, key=k)) for k, d in _offenses_raw()["offenses"].items()}
 
 
 def offense(key: str) -> Offense | None:
@@ -219,7 +220,7 @@ def _apply_override(d: dict, ov: dict) -> dict:
         elif k == "elements_text":
             for e in d["elements"]:
                 if e["key"] in v:
-                    e["text"] = v[e["key"]]
+                    e["label"] = v[e["key"]]
         else:
             d[k] = v
     return d
@@ -368,8 +369,8 @@ def validate_offense(d: dict) -> list[str]:
         if e.get("key") in seen:
             out.append(f"{key}: element {e.get('key')!r} twice")
         seen.add(e.get("key"))
-        if not (e.get("text") or "").strip():
-            out.append(f"{key}.{e.get('key')}: no text")
+        if not (e.get("label") or e.get("text") or "").strip():
+            out.append(f"{key}.{e.get('key')}: no label")
     if els and all(e.get("aggravating_only") for e in els):
         out.append(f"{key}: every element is aggravating-only")
     if els and not any(e.get("facet") == "identity" for e in els):
@@ -388,10 +389,8 @@ def validate() -> list[str]:
     """Every problem in the shipped law data (empty when it is sound)."""
     out = []
     raw = _offenses_raw()
-    keys = [d["key"] for d in raw["offenses"]]
-    if len(keys) != len(set(keys)):
-        out.append("an offense key is used twice")
-    for d in raw["offenses"]:
+    for k, d in raw["offenses"].items():
+        d = dict(d, key=k)
         out += validate_offense(d)
         if d.get("category") not in raw["categories"]:
             out.append(f"{d['key']}: unknown category {d.get('category')!r}")
@@ -399,7 +398,7 @@ def validate() -> list[str]:
             if k not in offenses():
                 out.append(f"{d['key']}: lesser included offense {k!r} is not defined")
     for cat in raw["categories"]:
-        if not any(d.get("category") == cat for d in raw["offenses"]):
+        if not any(d.get("category") == cat for d in raw["offenses"].values()):
             out.append(f"category {cat!r} has no offense")
     for code in codes().values():
         if code.base and code.base not in codes():

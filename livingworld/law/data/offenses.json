@@ -1,6 +1,6 @@
 {
- "_about": "Offense definitions shared by the legal layer (livingworld/law) and the evidence layer (livingworld/evidence). Each element has one facet the evidence layer evaluates: event, identity, intent or responsibility. An element marked aggravating_only is not needed to convict; when proven it aggravates the sentence. Which offenses apply where is set by codes/*.json; penalties are ranges the sentencing rules choose inside. Military offenses are heard by a military tribunal. No offense carries death: the project rules out off-screen deaths of named NPCs.",
- "version": 1,
+ "_about": "Offences and their elements, shared by the evidence layer (evidence/standards.py reads key, name and elements) and the legal layer (law/code.py reads everything). Each element has one facet: event (it happened), identity (who), intent (why, knowingly), responsibility (their act is what caused it, or it was unlawful). Severity S1-S5 sets the forum and the sentence band; penalties are ranges the sentencing rules choose inside; which offences apply where is set by codes/*.json. Military offences go to a military tribunal. No offence carries death: the project rules out off-screen deaths of named NPCs. An element marked aggravating_only is not needed to convict.",
+ "version": 2,
  "severity": {
   "S1": {
    "name": "petty",
@@ -47,9 +47,8 @@
   "organized_crime": "Organised criminal activity",
   "treason_and_military": "Treason and military offenses"
  },
- "offenses": [
-  {
-   "key": "assault",
+ "offenses": {
+  "assault": {
    "name": "Assault",
    "category": "assault_and_murder",
    "severity": "S2",
@@ -57,22 +56,22 @@
     {
      "key": "harm",
      "facet": "event",
-     "text": "someone was struck or hurt"
+     "label": "someone was struck or hurt"
     },
     {
      "key": "assailant",
      "facet": "identity",
-     "text": "the accused did it"
+     "label": "the accused did it"
     },
     {
      "key": "deliberate",
      "facet": "intent",
-     "text": "it was done on purpose, or recklessly"
+     "label": "it was done on purpose, or recklessly"
     },
     {
      "key": "unjustified",
      "facet": "responsibility",
-     "text": "it was not self-defence, lawful force or an accident"
+     "label": "it was not self-defence, lawful force or an accident"
     }
    ],
    "defenses": [
@@ -93,8 +92,7 @@
    },
    "public": "striking or hurting someone without cause"
   },
-  {
-   "key": "aggravated_assault",
+  "aggravated_assault": {
    "name": "Aggravated assault",
    "category": "assault_and_murder",
    "severity": "S4",
@@ -102,27 +100,27 @@
     {
      "key": "harm",
      "facet": "event",
-     "text": "someone was struck or hurt"
+     "label": "someone was struck or hurt"
     },
     {
      "key": "weapon_or_injury",
      "facet": "event",
-     "text": "a weapon or spell was used, or the injury was serious"
+     "label": "a weapon or spell was used, or the injury was serious"
     },
     {
      "key": "assailant",
      "facet": "identity",
-     "text": "the accused did it"
+     "label": "the accused did it"
     },
     {
      "key": "deliberate",
      "facet": "intent",
-     "text": "it was done on purpose"
+     "label": "it was done on purpose"
     },
     {
      "key": "unjustified",
      "facet": "responsibility",
-     "text": "it was not self-defence or lawful force"
+     "label": "it was not self-defence or lawful force"
     }
    ],
    "defenses": [
@@ -146,8 +144,7 @@
     "assault"
    ]
   },
-  {
-   "key": "manslaughter",
+  "manslaughter": {
    "name": "Manslaughter",
    "category": "assault_and_murder",
    "severity": "S4",
@@ -155,22 +152,22 @@
     {
      "key": "death",
      "facet": "event",
-     "text": "a person died"
+     "label": "a person died"
     },
     {
      "key": "killer",
      "facet": "identity",
-     "text": "the accused caused the death"
+     "label": "the accused caused the death"
     },
     {
      "key": "reckless",
      "facet": "intent",
-     "text": "the accused acted recklessly, or in a fight, without meaning to kill"
+     "label": "the accused acted recklessly, or in a fight, without meaning to kill"
     },
     {
      "key": "unjustified",
      "facet": "responsibility",
-     "text": "it was not self-defence or lawful force"
+     "label": "it was not self-defence or lawful force"
     }
    ],
    "defenses": [
@@ -192,8 +189,7 @@
    },
    "public": "killing someone without meaning to, through recklessness or a brawl"
   },
-  {
-   "key": "murder",
+  "murder": {
    "name": "Murder",
    "category": "assault_and_murder",
    "severity": "S5",
@@ -201,22 +197,22 @@
     {
      "key": "death",
      "facet": "event",
-     "text": "a person died"
+     "label": "someone was killed"
     },
     {
      "key": "killer",
      "facet": "identity",
-     "text": "the accused killed them, or ordered or paid for the killing"
+     "label": "who killed them"
     },
     {
      "key": "intent_to_kill",
      "facet": "intent",
-     "text": "the accused meant to kill or to cause grave harm"
+     "label": "meant to kill or cause grave harm"
     },
     {
-     "key": "unjustified",
+     "key": "unlawful",
      "facet": "responsibility",
-     "text": "it was not self-defence, lawful force or a lawful sentence"
+     "label": "not lawful force or self-defence"
     }
    ],
    "defenses": [
@@ -241,8 +237,7 @@
     "manslaughter"
    ]
   },
-  {
-   "key": "theft",
+  "theft": {
    "name": "Theft",
    "category": "theft_and_burglary",
    "severity": "S2",
@@ -250,22 +245,22 @@
     {
      "key": "taking",
      "facet": "event",
-     "text": "something was taken"
+     "label": "something was taken"
     },
     {
-     "key": "owner",
-     "facet": "event",
-     "text": "it belonged to someone else, who did not agree"
-    },
-    {
-     "key": "thief",
+     "key": "taker",
      "facet": "identity",
-     "text": "the accused took it"
+     "label": "who took it"
     },
     {
-     "key": "intent_to_keep",
+     "key": "intent_to_deprive",
      "facet": "intent",
-     "text": "the accused meant to keep it or sell it"
+     "label": "meant to keep it from its owner"
+    },
+    {
+     "key": "without_consent",
+     "facet": "responsibility",
+     "label": "the owner had not agreed"
     }
    ],
    "defenses": [
@@ -289,8 +284,7 @@
     "severity": "S3"
    }
   },
-  {
-   "key": "burglary",
+  "burglary": {
    "name": "Burglary",
    "category": "theft_and_burglary",
    "severity": "S3",
@@ -298,17 +292,17 @@
     {
      "key": "entry",
      "facet": "event",
-     "text": "the accused entered a home, shop or locked place without leave"
+     "label": "the accused entered a home, shop or locked place without leave"
     },
     {
      "key": "burglar",
      "facet": "identity",
-     "text": "the accused was the one who entered"
+     "label": "the accused was the one who entered"
     },
     {
      "key": "intent_to_steal",
      "facet": "intent",
-     "text": "they went in to steal"
+     "label": "they went in to steal"
     }
    ],
    "defenses": [
@@ -331,8 +325,7 @@
     "trespass"
    ]
   },
-  {
-   "key": "receiving_stolen",
+  "receiving_stolen": {
    "name": "Receiving stolen goods",
    "category": "theft_and_burglary",
    "severity": "S2",
@@ -340,17 +333,17 @@
     {
      "key": "holding",
      "facet": "event",
-     "text": "the accused held, bought or sold stolen goods"
+     "label": "the accused held, bought or sold stolen goods"
     },
     {
      "key": "holder",
      "facet": "identity",
-     "text": "the goods were in the accused's hands or trade"
+     "label": "the goods were in the accused's hands or trade"
     },
     {
      "key": "knew_stolen",
      "facet": "intent",
-     "text": "the accused knew they were stolen"
+     "label": "the accused knew they were stolen"
     }
    ],
    "defenses": [
@@ -370,8 +363,7 @@
    },
    "public": "buying or selling what you know was stolen"
   },
-  {
-   "key": "fraud",
+  "fraud": {
    "name": "Fraud",
    "category": "fraud_and_extortion",
    "severity": "S3",
@@ -379,22 +371,22 @@
     {
      "key": "false_statement",
      "facet": "event",
-     "text": "a false statement, forged paper or false weight was used"
+     "label": "a false statement, forged paper or false weight was used"
     },
     {
      "key": "deceiver",
      "facet": "identity",
-     "text": "the accused made it"
+     "label": "the accused made it"
     },
     {
      "key": "knew_false",
      "facet": "intent",
-     "text": "the accused knew it was false"
+     "label": "the accused knew it was false"
     },
     {
      "key": "gain_or_loss",
      "facet": "responsibility",
-     "text": "someone lost, or the accused gained, because of it"
+     "label": "someone lost, or the accused gained, because of it"
     }
    ],
    "defenses": [
@@ -413,8 +405,7 @@
    },
    "public": "cheating people with lies, forged papers or false weights"
   },
-  {
-   "key": "extortion",
+  "extortion": {
    "name": "Extortion",
    "category": "fraud_and_extortion",
    "severity": "S3",
@@ -422,22 +413,22 @@
     {
      "key": "demand",
      "facet": "event",
-     "text": "money, goods or a favour was demanded"
+     "label": "money, goods or a favour was demanded"
     },
     {
      "key": "threat",
      "facet": "event",
-     "text": "the demand came with a threat of harm, loss or exposure"
+     "label": "the demand came with a threat of harm, loss or exposure"
     },
     {
      "key": "extorter",
      "facet": "identity",
-     "text": "the accused made the demand, or had it made"
+     "label": "the accused made the demand, or had it made"
     },
     {
      "key": "to_gain",
      "facet": "intent",
-     "text": "the accused meant to gain from it"
+     "label": "the accused meant to gain from it"
     }
    ],
    "defenses": [
@@ -459,8 +450,7 @@
     "intimidation"
    ]
   },
-  {
-   "key": "bribery",
+  "bribery": {
    "name": "Bribery",
    "category": "bribery_and_corruption",
    "severity": "S3",
@@ -468,23 +458,22 @@
     {
      "key": "payment",
      "facet": "event",
-     "text": "a payment, gift or favour was given or promised"
+     "label": "a payment or promise of payment"
     },
     {
      "key": "payer_and_official",
      "facet": "identity",
-     "text": "it passed between the accused and a person holding a public office or duty"
+     "label": "who paid and which official"
     },
     {
      "key": "improper_purpose",
      "facet": "intent",
-     "text": "it was meant to influence how that office or duty was done"
+     "label": "meant to buy an official's conduct"
     },
     {
      "key": "official_act",
      "facet": "responsibility",
-     "text": "an official act or failure to act is connected to it",
-     "aggravating_only": true
+     "label": "tied to an official act or omission"
     }
    ],
    "defenses": [
@@ -504,10 +493,9 @@
     "removal_from_office": "mandatory"
    },
    "public": "paying an official to bend their duty, or taking such a payment",
-   "note": "Both the payer and the official can be charged. The official act is not needed to convict; when proven it aggravates."
+   "note": "Both the payer and the official can be charged. All four elements are needed, as the evidence layer reviews them."
   },
-  {
-   "key": "misconduct_in_office",
+  "misconduct_in_office": {
    "name": "Misconduct in office",
    "category": "bribery_and_corruption",
    "severity": "S3",
@@ -515,17 +503,17 @@
     {
      "key": "office",
      "facet": "identity",
-     "text": "the accused held a public office or duty"
+     "label": "the accused held a public office or duty"
     },
     {
      "key": "duty_breached",
      "facet": "event",
-     "text": "the accused failed in or broke that duty"
+     "label": "the accused failed in or broke that duty"
     },
     {
      "key": "wilful",
      "facet": "intent",
-     "text": "they did it knowingly, not by honest error"
+     "label": "they did it knowingly, not by honest error"
     }
    ],
    "defenses": [
@@ -546,31 +534,30 @@
    "public": "an official knowingly failing in their duty",
    "requires_office": true
   },
-  {
-   "key": "abuse_of_authority",
+  "abuse_of_authority": {
    "name": "Abuse of authority",
    "category": "abuse_of_authority",
    "severity": "S4",
    "elements": [
     {
-     "key": "office",
-     "facet": "identity",
-     "text": "the act was done by a public official, and the accused held that office or directed the official"
-    },
-    {
      "key": "unlawful_act",
      "facet": "event",
-     "text": "an act was done outside or against that office's powers"
+     "label": "an official did something unlawful"
     },
     {
-     "key": "done_by_accused",
-     "facet": "responsibility",
-     "text": "the accused did it, ordered it or arranged it"
+     "key": "official",
+     "facet": "identity",
+     "label": "which official"
     },
     {
-     "key": "for_gain_or_harm",
+     "key": "improper_purpose",
      "facet": "intent",
-     "text": "it was meant to benefit someone or to harm someone"
+     "label": "for an improper purpose"
+    },
+    {
+     "key": "direction",
+     "facet": "responsibility",
+     "label": "who directed it"
     }
    ],
    "defenses": [
@@ -593,10 +580,9 @@
    "lesser_included": [
     "misconduct_in_office"
    ],
-   "note": "A private person who directs an official's unlawful act can be charged; the direction must itself be proven (done_by_accused). Holding no office is not a defence, and proving power or wealth is not proving direction."
+   "note": "A private person who directs an official's unlawful act can be charged; the direction element must itself be proven. Power or wealth is not proof of direction."
   },
-  {
-   "key": "unlawful_detention",
+  "unlawful_detention": {
    "name": "Unlawful detention",
    "category": "unlawful_detention",
    "severity": "S3",
@@ -604,22 +590,22 @@
     {
      "key": "detention",
      "facet": "event",
-     "text": "a person was held against their will"
+     "label": "a person was held against their will"
     },
     {
      "key": "detainer",
      "facet": "identity",
-     "text": "the accused held them, or ordered it"
+     "label": "the accused held them, or ordered it"
     },
     {
      "key": "no_lawful_ground",
      "facet": "responsibility",
-     "text": "there was no warrant and no caught-in-the-act ground, or they were held past the hearing deadline"
+     "label": "there was no warrant and no caught-in-the-act ground, or they were held past the hearing deadline"
     },
     {
      "key": "knowingly",
      "facet": "intent",
-     "text": "the accused knew there was no lawful ground"
+     "label": "the accused knew there was no lawful ground"
     }
    ],
    "defenses": [
@@ -641,8 +627,7 @@
    },
    "public": "holding someone without lawful reason, guards included"
   },
-  {
-   "key": "intimidation",
+  "intimidation": {
    "name": "Intimidation",
    "category": "intimidation_and_coercion",
    "severity": "S2",
@@ -650,22 +635,22 @@
     {
      "key": "threat",
      "facet": "event",
-     "text": "a threat of harm was made"
+     "label": "a threat of harm was made"
     },
     {
      "key": "threatener",
      "facet": "identity",
-     "text": "it was made by the accused, or on their order"
+     "label": "who made or ordered it"
     },
     {
-     "key": "to_compel",
+     "key": "coercive_aim",
      "facet": "intent",
-     "text": "it was meant to make the victim act, or keep silent"
+     "label": "meant to force someone's conduct"
     },
     {
      "key": "victim",
-     "facet": "event",
-     "text": "a particular person it was aimed at"
+     "facet": "responsibility",
+     "label": "who it was aimed at, and that it reached them"
     }
    ],
    "defenses": [
@@ -684,8 +669,7 @@
    },
    "public": "threatening people to make them do something or keep quiet"
   },
-  {
-   "key": "coercion",
+  "coercion": {
    "name": "Coercion",
    "category": "intimidation_and_coercion",
    "severity": "S3",
@@ -693,22 +677,22 @@
     {
      "key": "threat",
      "facet": "event",
-     "text": "a threat of harm was made"
+     "label": "a threat of harm was made"
     },
     {
      "key": "threatener",
      "facet": "identity",
-     "text": "it was made by the accused, or on their order"
+     "label": "it was made by the accused, or on their order"
     },
     {
      "key": "to_compel",
      "facet": "intent",
-     "text": "it was meant to make the victim act, or keep silent"
+     "label": "it was meant to make the victim act, or keep silent"
     },
     {
      "key": "harm_done",
      "facet": "responsibility",
-     "text": "the victim did act, or suffered harm or loss, because of it"
+     "label": "the victim did act, or suffered harm or loss, because of it"
     }
    ],
    "defenses": [
@@ -730,8 +714,7 @@
     "intimidation"
    ]
   },
-  {
-   "key": "conspiracy",
+  "conspiracy": {
    "name": "Conspiracy",
    "category": "conspiracy",
    "severity": "S3",
@@ -739,22 +722,22 @@
     {
      "key": "agreement",
      "facet": "event",
-     "text": "two or more people agreed together"
+     "label": "two or more people agreed together"
     },
     {
      "key": "parties",
      "facet": "identity",
-     "text": "the accused was one of them"
+     "label": "the accused was one of them"
     },
     {
      "key": "target_offense",
      "facet": "intent",
-     "text": "the agreement was to commit a named offense"
+     "label": "the agreement was to commit a named offense"
     },
     {
      "key": "overt_act",
      "facet": "responsibility",
-     "text": "one of them did something to carry it out"
+     "label": "one of them did something to carry it out"
     }
    ],
    "defenses": [
@@ -774,8 +757,7 @@
    "severity_from_target": true,
    "note": "Severity follows the target offense, one class lower, never below S2. A report that someone 'works for' the accused is not an agreement."
   },
-  {
-   "key": "obstruction",
+  "obstruction": {
    "name": "Obstruction of justice",
    "category": "obstruction_of_justice",
    "severity": "S3",
@@ -783,22 +765,22 @@
     {
      "key": "act",
      "facet": "event",
-     "text": "a witness was threatened or paid off, an exhibit hidden or destroyed, or a false report made"
+     "label": "a witness was threatened or paid off, an exhibit hidden or destroyed, or a false report made"
     },
     {
      "key": "obstructer",
      "facet": "identity",
-     "text": "the accused did it, or had it done"
+     "label": "the accused did it, or had it done"
     },
     {
      "key": "proceeding",
      "facet": "event",
-     "text": "an investigation or case existed, or was expected"
+     "label": "an investigation or case existed, or was expected"
     },
     {
      "key": "to_impede",
      "facet": "intent",
-     "text": "it was meant to stop or mislead justice"
+     "label": "it was meant to stop or mislead justice"
     }
    ],
    "defenses": [],
@@ -815,8 +797,7 @@
    },
    "public": "getting in the way of justice: silencing witnesses, hiding evidence"
   },
-  {
-   "key": "perjury",
+  "perjury": {
    "name": "Perjury",
    "category": "obstruction_of_justice",
    "severity": "S3",
@@ -824,17 +805,17 @@
     {
      "key": "false_testimony",
      "facet": "event",
-     "text": "false testimony was given at a hearing or to an investigator"
+     "label": "false testimony was given at a hearing or to an investigator"
     },
     {
      "key": "witness",
      "facet": "identity",
-     "text": "the accused gave it"
+     "label": "the accused gave it"
     },
     {
      "key": "knew_false",
      "facet": "intent",
-     "text": "the accused knew it was false"
+     "label": "the accused knew it was false"
     }
    ],
    "defenses": [
@@ -852,8 +833,7 @@
    },
    "public": "lying to the court or to an investigator"
   },
-  {
-   "key": "fabricating_evidence",
+  "fabricating_evidence": {
    "name": "Fabricating evidence",
    "category": "obstruction_of_justice",
    "severity": "S4",
@@ -861,17 +841,17 @@
     {
      "key": "fabricated",
      "facet": "event",
-     "text": "an exhibit was forged, planted or altered"
+     "label": "an exhibit was forged, planted or altered"
     },
     {
      "key": "fabricator",
      "facet": "identity",
-     "text": "the accused did it, or had it done"
+     "label": "the accused did it, or had it done"
     },
     {
      "key": "to_mislead",
      "facet": "intent",
-     "text": "it was meant to mislead an investigation or court"
+     "label": "it was meant to mislead an investigation or court"
     }
    ],
    "defenses": [],
@@ -888,8 +868,7 @@
    },
    "public": "forging or planting evidence"
   },
-  {
-   "key": "organized_crime",
+  "organized_crime": {
    "name": "Organised criminal activity",
    "category": "organized_crime",
    "severity": "S4",
@@ -897,22 +876,22 @@
     {
      "key": "group",
      "facet": "event",
-     "text": "an organised group exists that commits crimes"
+     "label": "an organised group exists that commits crimes"
     },
     {
      "key": "role",
      "facet": "identity",
-     "text": "the accused directs it or takes part in it"
+     "label": "the accused directs it or takes part in it"
     },
     {
      "key": "predicate_offenses",
      "facet": "event",
-     "text": "the group committed at least two offenses already proven by a court or finding"
+     "label": "the group committed at least two offenses already proven by a court or finding"
     },
     {
      "key": "for_group",
      "facet": "intent",
-     "text": "the accused acted for the group's benefit"
+     "label": "the accused acted for the group's benefit"
     }
    ],
    "defenses": [],
@@ -932,8 +911,7 @@
    "needs_findings": 2,
    "note": "Needs two separate proven offenses by the group. A reputation, however widespread, is not a finding."
   },
-  {
-   "key": "treason",
+  "treason": {
    "name": "Treason",
    "category": "treason_and_military",
    "severity": "S5",
@@ -941,17 +919,17 @@
     {
      "key": "allegiance",
      "facet": "identity",
-     "text": "the accused owed allegiance to the hold's lawful ruler"
+     "label": "the accused owed allegiance to the hold's lawful ruler"
     },
     {
      "key": "aid_or_plot",
      "facet": "event",
-     "text": "the accused aided the ruler's enemies or plotted against the ruler"
+     "label": "the accused aided the ruler's enemies or plotted against the ruler"
     },
     {
      "key": "intent_to_betray",
      "facet": "intent",
-     "text": "the accused meant to betray"
+     "label": "the accused meant to betray"
     }
    ],
    "defenses": [
@@ -972,8 +950,7 @@
    },
    "public": "betraying the Jarl or the realm to its enemies"
   },
-  {
-   "key": "desertion",
+  "desertion": {
    "name": "Desertion",
    "category": "treason_and_military",
    "severity": "S3",
@@ -981,17 +958,17 @@
     {
      "key": "service",
      "facet": "identity",
-     "text": "the accused was in military or guard service"
+     "label": "the accused was in military or guard service"
     },
     {
      "key": "left_post",
      "facet": "event",
-     "text": "they left their post or unit without leave"
+     "label": "they left their post or unit without leave"
     },
     {
      "key": "not_return",
      "facet": "intent",
-     "text": "they meant not to come back"
+     "label": "they meant not to come back"
     }
    ],
    "defenses": [],
@@ -1009,8 +986,7 @@
    "public": "leaving the guard or army without leave",
    "military": true
   },
-  {
-   "key": "dereliction",
+  "dereliction": {
    "name": "Dereliction of duty",
    "category": "treason_and_military",
    "severity": "S2",
@@ -1018,17 +994,17 @@
     {
      "key": "service",
      "facet": "identity",
-     "text": "the accused was in military or guard service"
+     "label": "the accused was in military or guard service"
     },
     {
      "key": "duty_neglected",
      "facet": "event",
-     "text": "a duty given to them was not done"
+     "label": "a duty given to them was not done"
     },
     {
      "key": "wilful_or_negligent",
      "facet": "intent",
-     "text": "through wilful neglect, not misfortune"
+     "label": "through wilful neglect, not misfortune"
     }
    ],
    "defenses": [],
@@ -1046,8 +1022,7 @@
    "public": "a soldier or guard neglecting their duty",
    "military": true
   },
-  {
-   "key": "insubordination",
+  "insubordination": {
    "name": "Insubordination",
    "category": "treason_and_military",
    "severity": "S2",
@@ -1055,17 +1030,17 @@
     {
      "key": "service",
      "facet": "identity",
-     "text": "the accused was in military or guard service"
+     "label": "the accused was in military or guard service"
     },
     {
      "key": "lawful_order",
      "facet": "event",
-     "text": "a lawful order was given to them by a superior"
+     "label": "a lawful order was given to them by a superior"
     },
     {
      "key": "refused",
      "facet": "intent",
-     "text": "they knowingly refused or defied it"
+     "label": "they knowingly refused or defied it"
     }
    ],
    "defenses": [
@@ -1085,8 +1060,7 @@
    "public": "a soldier or guard defying a lawful order",
    "military": true
   },
-  {
-   "key": "mutiny",
+  "mutiny": {
    "name": "Mutiny",
    "category": "treason_and_military",
    "severity": "S5",
@@ -1094,17 +1068,17 @@
     {
      "key": "service",
      "facet": "identity",
-     "text": "the accused was in military or guard service"
+     "label": "the accused was in military or guard service"
     },
     {
      "key": "rising",
      "facet": "event",
-     "text": "several in service refused orders together, or rose against command"
+     "label": "several in service refused orders together, or rose against command"
     },
     {
      "key": "against_command",
      "facet": "intent",
-     "text": "they meant to overthrow or defy their command"
+     "label": "they meant to overthrow or defy their command"
     }
    ],
    "defenses": [
@@ -1124,8 +1098,7 @@
    "public": "soldiers rising against their commanders",
    "military": true
   },
-  {
-   "key": "trespass",
+  "trespass": {
    "name": "Trespass",
    "category": "theft_and_burglary",
    "severity": "S1",
@@ -1133,17 +1106,17 @@
     {
      "key": "entry",
      "facet": "event",
-     "text": "the accused was somewhere forbidden to them"
+     "label": "the accused was somewhere forbidden to them"
     },
     {
      "key": "trespasser",
      "facet": "identity",
-     "text": "the accused was the one there"
+     "label": "the accused was the one there"
     },
     {
      "key": "knew_forbidden",
      "facet": "intent",
-     "text": "they knew it was forbidden"
+     "label": "they knew it was forbidden"
     }
    ],
    "defenses": [
@@ -1157,8 +1130,7 @@
    },
    "public": "going where you are forbidden"
   },
-  {
-   "key": "brawling",
+  "brawling": {
    "name": "Public brawling",
    "category": "assault_and_murder",
    "severity": "S1",
@@ -1166,17 +1138,17 @@
     {
      "key": "fight",
      "facet": "event",
-     "text": "a fist fight broke out in a public place"
+     "label": "a fist fight broke out in a public place"
     },
     {
      "key": "brawler",
      "facet": "identity",
-     "text": "the accused fought in it"
+     "label": "the accused fought in it"
     },
     {
      "key": "willing",
      "facet": "intent",
-     "text": "they joined it willingly, not only to defend themselves"
+     "label": "they joined it willingly, not only to defend themselves"
     }
    ],
    "defenses": [
@@ -1194,8 +1166,7 @@
    },
    "public": "fist fights in the street or tavern"
   },
-  {
-   "key": "smuggling",
+  "smuggling": {
    "name": "Smuggling",
    "category": "fraud_and_extortion",
    "severity": "S2",
@@ -1203,17 +1174,17 @@
     {
      "key": "goods",
      "facet": "event",
-     "text": "goods were brought in or out past the docks or gates without paying the dues"
+     "label": "goods were brought in or out past the docks or gates without paying the dues"
     },
     {
      "key": "smuggler",
      "facet": "identity",
-     "text": "the accused brought them, or had them brought"
+     "label": "the accused brought them, or had them brought"
     },
     {
      "key": "knowingly",
      "facet": "intent",
-     "text": "they knew the dues were owed"
+     "label": "they knew the dues were owed"
     }
    ],
    "defenses": [
@@ -1233,8 +1204,7 @@
    "public": "slipping goods past the docks or gates without paying dues",
    "edict_only": true
   },
-  {
-   "key": "talos_worship",
+  "talos_worship": {
    "name": "Worship of Talos",
    "category": "treason_and_military",
    "severity": "S2",
@@ -1242,17 +1212,17 @@
     {
      "key": "worship",
      "facet": "event",
-     "text": "Talos was openly worshipped"
+     "label": "Talos was openly worshipped"
     },
     {
      "key": "worshipper",
      "facet": "identity",
-     "text": "the accused worshipped, or led the worship"
+     "label": "the accused worshipped, or led the worship"
     },
     {
      "key": "knowingly",
      "facet": "intent",
-     "text": "they did it knowing it was forbidden"
+     "label": "they did it knowing it was forbidden"
     }
    ],
    "defenses": [],
@@ -1269,6 +1239,50 @@
    },
    "public": "openly worshipping Talos, forbidden under the White-Gold Concordat",
    "note": "Imperial law only. Stormcloak holds do not recognise it."
+  },
+  "complicity": {
+   "name": "Complicity",
+   "category": "conspiracy",
+   "severity": "S3",
+   "elements": [
+    {
+     "key": "underlying_crime",
+     "facet": "event",
+     "label": "the crime itself happened"
+    },
+    {
+     "key": "accomplice",
+     "facet": "identity",
+     "label": "who helped, ordered or paid for it"
+    },
+    {
+     "key": "shared_intent",
+     "facet": "intent",
+     "label": "meant the crime to happen"
+    },
+    {
+     "key": "contribution",
+     "facet": "responsibility",
+     "label": "what they did made it happen"
+    }
+   ],
+   "defenses": [
+    "withdrawal",
+    "duress"
+   ],
+   "penalties": {
+    "fine": [
+     100,
+     2000
+    ],
+    "imprisonment_days": [
+     7,
+     60
+    ]
+   },
+   "public": "helping, ordering or paying for someone else's crime",
+   "severity_from_target": true,
+   "note": "Severity follows the underlying crime, one class lower, never below S2. Ordering or paying for a crime is proven by the order or the payment, not by the accused's power over the doer."
   }
- ]
+ }
 }

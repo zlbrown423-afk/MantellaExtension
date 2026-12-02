@@ -15,7 +15,7 @@ RIFT, WHITERUN = "The Rift", "Whiterun"
 USER_CATEGORIES = {"assault_and_murder", "theft_and_burglary", "fraud_and_extortion", "bribery_and_corruption",
                    "abuse_of_authority", "unlawful_detention", "intimidation_and_coercion", "conspiracy",
                    "obstruction_of_justice", "organized_crime", "treason_and_military"}
-EVIDENCE_E1 = ("bribery", "intimidation", "abuse_of_authority", "murder", "theft")
+EVIDENCE_E1 = ("bribery", "intimidation", "abuse_of_authority", "murder", "theft", "complicity")
 
 
 @pytest.fixture
@@ -61,7 +61,13 @@ def test_the_evidence_layers_offenses_exist_with_its_facets():
     assert [(e.key, e.facet) for e in b.elements] == [
         ("payment", "event"), ("payer_and_official", "identity"), ("improper_purpose", "intent"),
         ("official_act", "responsibility")]
-    assert [e.key for e in b.required] == ["payment", "payer_and_official", "improper_purpose"]
+    assert [e.key for e in b.required] == ["payment", "payer_and_official", "improper_purpose", "official_act"]
+    from livingworld.evidence import standards as ST      # the evidence layer reads the same file
+    for key in EVIDENCE_E1:
+        assert [(e.key, e.facet) for e in ST.offense(key).elements] == [
+            (e.key, e.facet) for e in LC.offense(key).elements]
+        assert {e.facet for e in LC.offense(key).elements} == set(LC.FACETS)
+    assert set(ST.offense_keys()) == set(LC.offenses())
 
 
 def test_severity_sets_the_forum_and_military_offenses_go_to_a_tribunal():
@@ -72,7 +78,7 @@ def test_severity_sets_the_forum_and_military_offenses_go_to_a_tribunal():
     assert LC.offense("desertion").forum == "military_tribunal"
     assert LC.offense("misconduct_in_office").requires_office
     abuse = LC.offense("abuse_of_authority")
-    assert abuse.element("office").facet == "identity" and abuse.element("done_by_accused").facet == "responsibility"
+    assert abuse.element("official").facet == "identity" and abuse.element("direction").facet == "responsibility"
 
 
 def test_no_offense_carries_death():

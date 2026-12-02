@@ -105,3 +105,11 @@ def test_what_one_npc_learns_stays_with_them(tmp_path):
     db = db_of(tmp_path)
     mj = db.execute("SELECT npc_id FROM npc WHERE display_name = 'Mjoll the Lioness'").fetchone()[0]
     assert "guild_role" not in recall_for(store, mj, 2.3, mark_rehearsed=False).text()
+
+
+def test_mavens_hold_on_the_guard_is_a_conviction_not_a_fact(tmp_path):
+    """Evidence layer E0: Mjoll is sure of it, but nobody has proved it; the line must not read as known fact."""
+    talk(tmp_path, [mjoll(), aerin()], 2.0)
+    mine = [f for f in facts(tmp_path, "Mjoll the Lioness") if "Maven" in f]
+    assert mine and all(f.startswith("I am convinced, though I have never proved it") for f in mine)
+    assert "protection is Maven" in mine[0]
