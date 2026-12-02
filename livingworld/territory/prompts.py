@@ -27,6 +27,8 @@ def _size(n: int) -> str:
 def lines(db, npc_id: int, name: str, now: float) -> list[str]:
     out: list[str] = []
     post = S.post_of(db, npc_id)
+    if post is not None and post.site_key.startswith("det:"):
+        post = None   # a Wardens detachment posting, not a camp: livingworld/wardens/prompts.py speaks for it (and keeps covers)
     if post is not None:
         who = FACTION_NAMES.get(post.faction, post.faction)
         role = "commands" if post.rank == "commander" else "serves in"

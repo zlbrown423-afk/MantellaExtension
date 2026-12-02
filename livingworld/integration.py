@@ -48,6 +48,8 @@ from livingworld.evidence import enabled as evidence_enabled, prompts as evidenc
 from livingworld.territory import territory_debug_enabled, territory_enabled
 from livingworld.territory import debug as territory_debug, gossip as territory_gossip, ingest as territory_ingest
 from livingworld.territory import prompts as territory_prompts, records as territory_records
+from livingworld.wardens import wardens_debug_enabled, wardens_enabled
+from livingworld.wardens import debug as wardens_debug, prompts as wardens_prompts
 from livingworld.continuity import continuity_enabled, service as continuity
 from livingworld.continuity import resume as conv_resume
 from livingworld.spatial import spatial_enabled, service as spatial_service
@@ -290,6 +292,10 @@ class LivingWorld:
         self.territory = enabled and territory_enabled()   # camps held by the Thalmor/Wardens (livingworld/territory); OFF unless MANTELLA_LW_TERRITORY=1
         self.territory_debug = enabled and territory_debug_enabled()
         self._territory_refreshed: int | None = None    # conv_id whose news was spread
+        self.wardens = enabled and wardens_enabled()   # Plains Wardens detachments (livingworld/wardens); OFF unless MANTELLA_LW_WARDENS=1
+        self.wardens_debug = enabled and wardens_debug_enabled()
+        self._wardens_seen: tuple | None = None          # (conv_id, player line) whose orders were read
+        self._wardens_refreshed: int | None = None       # conv_id whose detachments were looked after
         self._squad_notes: list[str] = []          # for the dialogue model with the player's next line
         self._squad_seen: tuple[int, str] | None = None   # (conversation, player line) already read for squad words
         self.asked_joins = enabled and joins.joins_enabled()   # only add people the player asked for (MANTELLA_LW_ASKED_JOINS=0 off)
@@ -774,6 +780,11 @@ class LivingWorld:
                 result = territory_debug.run(db, command, npc_id, context.game_days)
             if result:
                 logger.log(23, f"Living World territory test command: {result}")
+        if self.wardens_debug and hidden:
+            with self.store.transaction() as db:
+                result = wardens_debug.run(db, command, npc_id, context.game_days)
+            if result:
+                logger.log(23, f"Living World Wardens test command: {result}")
         if self.diplomacy_debug and hidden:
             present_ids = [self._npc_ids.get(c.ref_id) or self._register(c, context.game_days)
                            for c in context.npcs_in_conversation.get_all_characters()]
@@ -902,6 +913,7 @@ class LivingWorld:
         self._refresh_work(now)
         self._refresh_lordship(now)
         self._refresh_territory(now)
+        self._refresh_wardens(now)
         self._refresh_diplomacy(now, list(present))
         self._refresh_evidence(now)
         scene = self._scene(player_id, player.name if player else "the player", list(present))
@@ -986,6 +998,11 @@ class LivingWorld:
             camps = self._territory_lines(npc_id, character.name, now)
             if camps:
                 blocks.append(f"The camps and who holds them, and {character.name}:\n" + "\n".join(f"- {line}" for line in camps))
+            wardens = self._wardens_lines(npc_id, character.name, list(present),
+                                          player.name if player is not None else "the player")
+            if wardens:
+                blocks.append(f"The Plains Wardens' detachments, and {character.name} (secret; see who may hear it):\n"
+                              + "\n".join(f"- {line}" for line in wardens))
             talks = self._diplomacy_lines(npc_id, character.name, player_id,
                                           player.name if player is not None else "the player", now)
             if talks:
@@ -1037,6 +1054,7 @@ class LivingWorld:
         squad = squad + self._cavalry_notes(text, context)
         squad = squad + self._spatial_notes(text, context)
         squad = squad + self._topic_notes(text, context)
+        squad = squad + self._wardens_notes(text, context)
         if not self.guard or self.conv_id is None or context is not self._context or not text:
             return squad
         scene = self._guard_scene()
@@ -1692,6 +1710,64 @@ class LivingWorld:
             logger.exception("Living World: lordship prompt lines failed; carrying on")
             return []
 
+    # ---- Plains Wardens detachments (livingworld/wardens) ----
+    def _refresh_wardens(self, now: float) -> None:
+        """Once per conversation: each commander covers any post left with nobody fit for duty (wardens/command.py)."""
+        if not self.wardens or self.store is None or self._wardens_refreshed == self.conv_id:
+            return
+        self._wardens_refreshed = self.conv_id
+        try:
+            from livingworld.wardens import command as wardens_command, store as wardens_store
+            with self.store.transaction() as db:
+                for det in wardens_store.detachments(db):
+                    for v in wardens_command.rebalance(db, det, now):
+                        logger.log(23, f"Living World Wardens: {det.name}: {v.reason}")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: Wardens upkeep failed; carrying on")
+
+    def _wardens_notes(self, text: str, context: Any) -> list[str]:
+        """The player's orders to a detachment commander in this conversation, decided by the rules (wardens/command.py),
+        as notes for the dialogue model so the commander answers with the decision and its reason."""
+        if not self.wardens or self.store is None or self.conv_id is None or context is not self._context or not text:
+            return []
+        if debug_lines.is_debug(text) or self._wardens_seen == (self.conv_id, text):
+            return []
+        self._wardens_seen = (self.conv_id, text)
+        from livingworld.wardens import orders as wardens_orders, words as wardens_words
+        found = wardens_words.orders(text)
+        if not found:
+            return []
+        try:
+            now = context.game_days
+            people = {self._npc_ids.get(c.ref_id) or self._register(c, now): c.name
+                      for c in context.npcs_in_conversation.get_all_characters() if not c.is_player_character}
+            with self.store.transaction() as db:
+                notes = wardens_orders.apply(db, found, people, now)
+            for n in notes:
+                logger.log(23, f"Living World Wardens: {n}")
+            return notes
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: Wardens orders failed; carrying on")
+            return []
+
+    def _wardens_lines(self, npc_id: int, name: str, present: list[int], player_name: str) -> list[str]:
+        """A Warden's two identities and post, a commander's detachment, or a secret this NPC holds about someone here."""
+        if not self.wardens or self.store is None:
+            return []
+        try:
+            hour = getattr(self._context, "ingame_time", None)
+            if hour is None and self._context is not None:
+                hour = (self._context.game_days % 1) * 24
+            with self.store.reading() as db:
+                return wardens_prompts.lines(db, npc_id, name, present, hour, player_name,
+                                             self._context.game_days if self._context is not None else None)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: Wardens prompt lines failed; carrying on")
+            return []
+
     def _companion_lines(self, character: Any, npc_id: int, squad_lines: list[str], player_id: int | None,
                          player_name: str) -> list[str]:
         """Following the player is a settled state, not news (memory/routine.py), and what they agreed to do with the
@@ -2158,6 +2234,14 @@ class LivingWorld:
         wanting = self._wants_a_word()
         if wanting:
             keys[KEY_WANTS_A_WORD] = wanting
+        if self.wardens and self.store is not None:
+            try:
+                from livingworld.wardens import sync as wardens_sync
+                with self.store.reading() as db:
+                    keys.update(wardens_sync.keys(db))   # who stands where (LWRiftenWatch.esp)
+            except Exception:
+                self.errors += 1
+                logger.exception("Living World: could not send the Wardens' shifts; carrying on")
         keys[fog.KEY_FOG_ON] = bool(self.fog)
         if self.fog and self.store is not None:
             try:

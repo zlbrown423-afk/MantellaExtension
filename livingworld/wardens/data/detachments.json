@@ -1,0 +1,219 @@
+{
+  "_about": "Plains Wardens detachments (design doc https://claude.ai/artifact/6YQwSqDFkZqA6KCFUkAFKH). Edit freely; a change takes effect the next time a detachment is deployed or redeployed ('debug wardens deploy'). posts: where Wardens stand, how many (staff) and their hours. A post with staff 2 is kept day and night (two shifts); staff 1 keeps the post's day hours. markers: the game references a post's patrol package uses (Skyrim.esm, filled from the PC scan; null until then). wardens: the people the game plugin provides, in deployment order; 'enabled' marks the default eight. People are matched by plugin + base form ID + reference ID, like every Living World NPC. words: what the player may call a post in an order ('put Haldor on the gate').",
+  "detachments": [
+    {
+      "key": "riften",
+      "name": "Riften Detachment",
+      "area": "Riften",
+      "hold": "The Rift",
+      "undercover": {
+        "public_org": "riften_guard",
+        "public_role": "a Riften city guard",
+        "public_name": "the Riften Guard"
+      },
+      "commander": {
+        "name": "Grelka",
+        "plugin": "Skyrim.esm",
+        "base_id": "0x000136C5",
+        "ref_id": "Skyrim.esm|0x0004E0B3",
+        "doctrine": {
+          "protect_merchants": 0.8,
+          "caution": 0.6,
+          "aggression": 0.3,
+          "discipline": 0.5
+        },
+        "doctrine_note": "puts the market and the people who trade in it first; distrusts the Black-Briars and the Guild; would rather watch and gather proof than raid"
+      },
+      "default_count": 8,
+      "posts": [
+        {
+          "key": "marketplace",
+          "name": "the Marketplace",
+          "staff": 2,
+          "day_hours": [
+            6,
+            20
+          ],
+          "marker": null,
+          "words": [
+            "marketplace",
+            "market",
+            "stalls"
+          ]
+        },
+        {
+          "key": "canal_docks",
+          "name": "the canal and docks",
+          "staff": 2,
+          "day_hours": [
+            6,
+            20
+          ],
+          "marker": null,
+          "words": [
+            "canal",
+            "canals",
+            "docks",
+            "dock"
+          ]
+        },
+        {
+          "key": "mistveil_keep",
+          "name": "outside Mistveil Keep",
+          "staff": 1,
+          "day_hours": [
+            7,
+            21
+          ],
+          "marker": null,
+          "words": [
+            "mistveil",
+            "keep",
+            "jarl's"
+          ]
+        },
+        {
+          "key": "bee_and_barb",
+          "name": "near the Bee and Barb",
+          "staff": 1,
+          "day_hours": [
+            12,
+            2
+          ],
+          "marker": null,
+          "words": [
+            "bee and barb",
+            "inn",
+            "tavern"
+          ]
+        },
+        {
+          "key": "ratway_entrance",
+          "name": "the Ratway entrance",
+          "staff": 1,
+          "day_hours": [
+            18,
+            6
+          ],
+          "marker": null,
+          "words": [
+            "ratway"
+          ]
+        },
+        {
+          "key": "city_gate",
+          "name": "the city gate",
+          "staff": 1,
+          "day_hours": [
+            6,
+            18
+          ],
+          "marker": null,
+          "words": [
+            "city gate",
+            "gate",
+            "gates"
+          ]
+        }
+      ],
+      "wardens": [
+        {
+          "name": "Haldor",
+          "sex": "male",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000810",
+          "ref_id": "LWRiftenWatch.esp|0x00000830",
+          "enabled": true
+        },
+        {
+          "name": "Sigrun",
+          "sex": "female",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000811",
+          "ref_id": "LWRiftenWatch.esp|0x00000831",
+          "enabled": true
+        },
+        {
+          "name": "Ottar",
+          "sex": "male",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000812",
+          "ref_id": "LWRiftenWatch.esp|0x00000832",
+          "enabled": true
+        },
+        {
+          "name": "Ragna",
+          "sex": "female",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000813",
+          "ref_id": "LWRiftenWatch.esp|0x00000833",
+          "enabled": true
+        },
+        {
+          "name": "Eirik",
+          "sex": "male",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000814",
+          "ref_id": "LWRiftenWatch.esp|0x00000834",
+          "enabled": true
+        },
+        {
+          "name": "Asvald",
+          "sex": "male",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000815",
+          "ref_id": "LWRiftenWatch.esp|0x00000835",
+          "enabled": true
+        },
+        {
+          "name": "Ylva",
+          "sex": "female",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000816",
+          "ref_id": "LWRiftenWatch.esp|0x00000836",
+          "enabled": true
+        },
+        {
+          "name": "Kolfinn",
+          "sex": "male",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000817",
+          "ref_id": "LWRiftenWatch.esp|0x00000837",
+          "enabled": true
+        },
+        {
+          "name": "Thrandir",
+          "sex": "male",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000818",
+          "ref_id": "LWRiftenWatch.esp|0x00000838",
+          "enabled": false
+        },
+        {
+          "name": "Gunnhild",
+          "sex": "female",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x00000819",
+          "ref_id": "LWRiftenWatch.esp|0x00000839",
+          "enabled": false
+        },
+        {
+          "name": "Ketil",
+          "sex": "male",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x0000081A",
+          "ref_id": "LWRiftenWatch.esp|0x0000083A",
+          "enabled": false
+        },
+        {
+          "name": "Hallveig",
+          "sex": "female",
+          "plugin": "LWRiftenWatch.esp",
+          "base_id": "0x0000081B",
+          "ref_id": "LWRiftenWatch.esp|0x0000083B",
+          "enabled": false
+        }
+      ]
+    }
+  ]
+}

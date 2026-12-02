@@ -1487,3 +1487,41 @@ bridge and the E0 custody rules). Migration 033 still runs.
 2. Have someone report a theft to an NPC guard sergeant while you are there: a matter opens (`list`). Complaints
    made to the player are not read (the player has no extraction call).
 3. Hear the same rumour from two people: `who_knows` shows one claim with a chain, not two.
+
+## Plains Wardens detachments, phase 1: the Riften Undercover Watch (`livingworld/wardens/`)
+
+Design doc: https://claude.ai/artifact/6YQwSqDFkZqA6KCFUkAFKH. OFF unless `MANTELLA_LW_WARDENS=1` (test commands off
+with `MANTELLA_LW_WARDENS_DEBUG=0`). Migration 035 (`035_wardens_core.sql`).
+
+* **Detachments** come from `wardens/data/detachments.json` (first: Riften, commander Grelka, six posts with the
+  brief's staffing: Marketplace 2, canal and docks 2, Mistveil Keep 1, Bee and Barb 1, Ratway entrance 1, city
+  gate 1). Counts are data; `deploy N` takes any count up to the 12 actors LWRiftenWatch.esp provides.
+* **Roster** = the territory garrison roster (`garrison_assignment`, site key `det:riften`, faction `wardens`), so a
+  person holds one posting anywhere. The commander is the posting with rank `commander`.
+* **Shifts** (`patrol_shift`): a post with staff 2 is kept day and night, staff 1 keeps the post's day hours. The
+  start-conversation reply sends every plugin actor's post and hours (`mantella_lw_wardens_shifts`); the plugin
+  keeps time between conversations.
+* **Cover identities** (`cover_identity`, `cover_knowledge`): each undercover Warden passes as a Riften city guard.
+  Fellow Wardens, the commander and the player know the truth (origin assigned / commander / player); anyone else
+  only through a recorded way (told, deduced, witnessed, exposed).
+* **Prompts**: a Warden gets both identities, post, shift (on or off duty now), colleagues, and who in the room must
+  be kept in the dark; the commander gets the roster; a person who knows a present Warden's secret is reminded of
+  it; everyone else gets nothing from here (the Riften uniform attitudes still apply, which is the cover working).
+* **Phase 2, the commander's command** (`wardens/command.py`, `words.py`, `orders.py`): every outcome is a
+  `command_decision` row with its authority level and reason. The authority table (`wardens/data/authority.json`,
+  the brief's Part III) says what a commander does alone, under conditions, or only with the player's word. Spoken
+  orders to a commander who is in the conversation: "take command of the Riften detachment" (deploys it under the
+  person addressed), "put Haldor on the gate" (refused with a reason and an alternative if the Warden is unfit, the
+  post unknown, or it would leave a post unguarded; "I insist" overrides the last), "raid the Ratway" (Grelka's
+  doctrine objects unless the player insists; never with fewer than 4 fit Wardens; recorded as planned, nothing is
+  carried out before phase 4), "you have my permission" / "request denied" (answers the latest pending request).
+  Once per conversation each commander covers any post left with nobody fit for duty with a spare from a doubled
+  post. The commander's prompt lists her authority, the last decisions (within a day) and pending requests.
+
+Test commands (said or typed in a conversation): `debug wardens status | deploy [N] | appoint | shift <name> <post>
+[start end] | tell <name> | recall`. Developer tool: `python -m livingworld.wardens.dev plan [--count N]`,
+`python -m livingworld.wardens.dev --db "<world>.sqlite" status` (opens the save read-only, no migration).
+
+Not built yet (later phases): incidents with provenance, quest templates
+(LWWardensOps.esp), the offscreen tick, couriers. Game side: `Tools/LWRiftenWatch` in Mantella-Spell (spec only until
+built on the PC).
