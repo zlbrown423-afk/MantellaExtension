@@ -1,0 +1,9 @@
+{
+ "_about": "Edicts of the Jarl of the Rift on top of the hold's code. Smuggling past the Riften docks and gates is a hold offense here.",
+ "hold": "The Rift",
+ "add": [
+  "smuggling"
+ ],
+ "remove": [],
+ "overrides": {}
+}

@@ -1,0 +1,158 @@
+{
+ "_about": "Judicial and executive offices and what each may do (the authority part of the civic C1 plan). Rules check these powers, never the AI. literacy is the legal-knowledge tier an office holder gets (0 resident, 1 trade, 2 enforcement, 3 legal). Holders per hold: a vanilla NPC by plugin + base form ID (verified against Mantella's skyrim_characters.csv, 2026-12-01), or an off-screen named holder where Skyrim has no such NPC (civic plan decision). In-play appointments and removals are office_term rows on the save timeline and win over these defaults.",
+ "offices": [
+  {
+   "key": "jarl",
+   "title": "Jarl",
+   "powers": [
+    "appoint",
+    "remove",
+    "pardon",
+    "edict",
+    "review_s5"
+   ],
+   "literacy": 3
+  },
+  {
+   "key": "steward",
+   "title": "Steward",
+   "powers": [
+    "clerk_of_court",
+    "treasury"
+   ],
+   "literacy": 3
+  },
+  {
+   "key": "housecarl",
+   "title": "Housecarl",
+   "powers": [
+    "arrest"
+   ],
+   "literacy": 2
+  },
+  {
+   "key": "magistrate",
+   "title": "Magistrate",
+   "powers": [
+    "warrant",
+    "summons",
+    "preliminary_hearing",
+    "try_s1_s2",
+    "detention"
+   ],
+   "literacy": 3
+  },
+  {
+   "key": "judge",
+   "title": "Judge of the Hold Court",
+   "powers": [
+    "try_s3_s5",
+    "admissibility",
+    "sentence"
+   ],
+   "literacy": 3
+  },
+  {
+   "key": "guard_captain",
+   "title": "Captain of the Guard",
+   "powers": [
+    "arrest",
+    "assign_investigator",
+    "hold_prisoners"
+   ],
+   "literacy": 2
+  },
+  {
+   "key": "prosecutor",
+   "title": "Reeve (prosecutor)",
+   "powers": [
+    "charge",
+    "decline",
+    "present_case",
+    "withdraw"
+   ],
+   "literacy": 3
+  }
+ ],
+ "holds": {
+  "The Rift": {
+   "court": {
+    "key": "rift_court",
+    "name": "the Jarl's court of the Rift, at Mistveil Keep"
+   },
+   "holders": {
+    "jarl": {
+     "name": "Laila Law-Giver",
+     "plugin": "Skyrim.esm",
+     "base_id": "0x00013366"
+    },
+    "steward": {
+     "name": "Anuriel",
+     "plugin": "Skyrim.esm",
+     "base_id": "0x00013349"
+    },
+    "housecarl": {
+     "name": "Unmid Snow-Shod",
+     "plugin": "Skyrim.esm",
+     "base_id": "0x000371D7"
+    },
+    "magistrate": {
+     "name": "Magistrate Hallvor Ten-Oaths",
+     "offscreen": true
+    },
+    "judge": {
+     "name": "Judge Sigrid Fair-Scale",
+     "offscreen": true
+    },
+    "guard_captain": {
+     "name": "Captain Gunnar Iron-Gate",
+     "offscreen": true
+    },
+    "prosecutor": {
+     "name": "Reeve Ottar Gray-Quill",
+     "offscreen": true
+    }
+   }
+  },
+  "Whiterun": {
+   "court": {
+    "key": "whiterun_court",
+    "name": "the Jarl's court of Whiterun"
+   },
+   "holders": {
+    "jarl": {
+     "name": "Balgruuf the Greater",
+     "plugin": "Skyrim.esm",
+     "base_id": "0x00013BBD"
+    },
+    "steward": {
+     "name": "Proventus Avenicci",
+     "plugin": "Skyrim.esm",
+     "base_id": "0x00013BBA"
+    },
+    "housecarl": {
+     "name": "Irileth",
+     "plugin": "Skyrim.esm",
+     "base_id": "0x00013BB8"
+    },
+    "guard_captain": {
+     "name": "Commander Caius",
+     "plugin": "Skyrim.esm",
+     "base_id": "0x00038257"
+    },
+    "magistrate": {
+     "name": "Magistrate Eydis Cloud-Ward",
+     "offscreen": true
+    },
+    "judge": {
+     "name": "Judge Torbjorn Even-Hand",
+     "offscreen": true
+    },
+    "prosecutor": {
+     "name": "Reeve Hakon Wheat-Reeve",
+     "offscreen": true
+    }
+   }
+  }
+ }
+}
