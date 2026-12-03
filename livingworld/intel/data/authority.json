@@ -1,0 +1,21 @@
+{
+  "_about": "What a seat holder may do on intelligence. Category A: acts alone. B: acts alone only when the condition holds (the item's verification status at least 'needs'), otherwise it waits like C. C: only the player may approve. Any action on a person or place in the network's 'political' list is C whatever its own category. Seats name who may propose it. Edit freely: a directive keeps the category it was proposed with.",
+  "order": ["unverified", "supported", "corroborated", "verified"],
+  "actions": {
+    "observe":            {"category": "A", "words": "keep watch on", "seats": ["captain", "guard", "wardens", "handler", "merchant", "civilian"], "topics": ["security", "crime", "commerce", "covert"]},
+    "interview":          {"category": "A", "words": "ask questions about", "seats": ["captain", "guard", "merchant", "civilian", "jarl"], "topics": ["crime", "civic", "commerce"]},
+    "search":             {"category": "B", "needs": "corroborated", "words": "search", "seats": ["captain", "wardens"], "topics": ["crime", "security"]},
+    "detain":             {"category": "B", "needs": "verified", "words": "detain", "seats": ["captain"], "topics": ["crime"]},
+    "deploy":             {"category": "B", "needs": "corroborated", "words": "post extra guards at", "seats": ["captain", "wardens"], "topics": ["security"]},
+    "arrest_political":   {"category": "C", "words": "arrest", "seats": ["captain", "wardens"], "topics": ["crime", "politics"]},
+    "covert_operation":   {"category": "C", "words": "run a covert operation against", "seats": ["handler", "wardens"], "topics": ["covert"]},
+    "reorganise":         {"category": "C", "words": "reorganise the watch around", "seats": ["captain", "jarl"], "topics": []},
+    "martial_law":        {"category": "C", "words": "declare martial law over", "seats": ["jarl", "captain"], "topics": []},
+    "diplomatic":         {"category": "C", "words": "open talks about", "seats": ["political", "jarl"], "topics": ["politics"]}
+  },
+  "offscreen": {
+    "_about": "Offscreen work only ever reveals a truth the game or an admin scenario recorded (truth_event_id / intel.scenario event); it never invents a result. chance = how likely one 6-hour period of 'observe' or 'search' finds it.",
+    "chance": 0.7,
+    "expire_days": 7
+  }
+}

@@ -51,6 +51,8 @@ from livingworld.territory import debug as territory_debug, gossip as territory_
 from livingworld.territory import prompts as territory_prompts, records as territory_records
 from livingworld.wardens import wardens_debug_enabled, wardens_enabled
 from livingworld.wardens import debug as wardens_debug, prompts as wardens_prompts
+from livingworld.intel import intel_debug_enabled, intel_enabled
+from livingworld.intel import debug as intel_debug
 from livingworld.continuity import continuity_enabled, service as continuity
 from livingworld.continuity import resume as conv_resume
 from livingworld.spatial import spatial_enabled, service as spatial_service
@@ -300,6 +302,11 @@ class LivingWorld:
         self.wardens_debug = enabled and wardens_debug_enabled()
         self._wardens_seen: tuple | None = None          # (conv_id, player line) whose orders were read
         self._wardens_refreshed: int | None = None       # conv_id whose detachments were looked after
+        self.intel = enabled and intel_enabled()   # information exchange (livingworld/intel); OFF unless MANTELLA_LW_INTEL=1
+        self.intel_debug = enabled and intel_debug_enabled()
+        self._intel_refreshed: int | None = None         # conv_id whose networks were caught up
+        self._intel_seen: tuple | None = None            # (conv_id, player line) already read for approvals
+        self._intel_reports: dict[tuple, list[str]] = {}  # (conv_id, npc_id) -> the report lines said in it
         self.law = enabled and law_enabled()       # legal code + legal knowledge by role (livingworld/law); OFF unless MANTELLA_LW_LAW=1
         self._squad_notes: list[str] = []          # for the dialogue model with the player's next line
         self._squad_seen: tuple[int, str] | None = None   # (conversation, player line) already read for squad words
@@ -813,6 +820,11 @@ class LivingWorld:
                 result = wardens_debug.run(db, command, npc_id, context.game_days)
             if result:
                 logger.log(23, f"Living World Wardens test command: {result}")
+        if self.intel_debug and hidden:
+            with self.store.transaction() as db:
+                result = intel_debug.run(db, command, npc_id, context.game_days)
+            if result:
+                logger.log(23, f"Living World intel test command: {result}")
         if self.diplomacy_debug and hidden:
             present_ids = [self._npc_ids.get(c.ref_id) or self._register(c, context.game_days)
                            for c in context.npcs_in_conversation.get_all_characters()]
@@ -942,6 +954,7 @@ class LivingWorld:
         self._refresh_lordship(now)
         self._refresh_territory(now)
         self._refresh_wardens(now)
+        self._refresh_intel(now)
         self._refresh_diplomacy(now, list(present))
         self._refresh_evidence(now)
         scene = self._scene(player_id, player.name if player else "the player", list(present))
@@ -1031,6 +1044,10 @@ class LivingWorld:
             if wardens:
                 blocks.append(f"The Plains Wardens' detachments, and {character.name} (secret; see who may hear it):\n"
                               + "\n".join(f"- {line}" for line in wardens))
+            intel = self._intel_lines(npc_id, list(present), player_id, now)
+            if intel:
+                blocks.append(f"Intelligence {character.name} holds for their network (confidential; see who may hear "
+                              f"it):\n" + "\n".join(f"- {line}" for line in intel))
             law = self._legal_lines(npc_id, character, now)
             if law:
                 blocks.append(f"The law, as {character.name} knows it:\n" + "\n".join(f"- {line}" for line in law))
@@ -1100,6 +1117,7 @@ class LivingWorld:
         squad = squad + self._spatial_notes(text, context)
         squad = squad + self._topic_notes(text, context)
         squad = squad + self._wardens_notes(text, context)
+        squad = squad + self._intel_notes(text, context)
         if not self.guard or self.conv_id is None or context is not self._context or not text:
             return squad
         scene = self._guard_scene()
@@ -1832,6 +1850,71 @@ class LivingWorld:
         except Exception:
             self.errors += 1
             logger.exception("Living World: Wardens prompt lines failed; carrying on")
+            return []
+
+    # ---- autonomous information exchange (livingworld/intel) ----
+    def _refresh_intel(self, now: float) -> None:
+        """Once per conversation: every network works the 6-hour periods that have passed (intel/tick.py)."""
+        if not self.intel or self.store is None or self._intel_refreshed == self.conv_id:
+            return
+        self._intel_refreshed = self.conv_id
+        try:
+            from livingworld.intel import tick as intel_tick
+            with self.store.transaction() as db:
+                done = intel_tick.catch_up(db, now)
+            for key, periods in done.items():
+                if periods:
+                    logger.log(23, f"Living World intel: {key}: {len(periods)} period(s) worked; last {periods[-1]}")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: intel catch-up failed; carrying on")
+
+    def _intel_lines(self, npc_id: int, present: list[int], player_id: int | None, now: float) -> list[str]:
+        """A seat holder's place in their network, what they hold that everyone here may hear, their orders, and the
+        report they owe the player (said once, the first time they speak to the player alone in this conversation)."""
+        if not self.intel or self.store is None:
+            return []
+        try:
+            from livingworld.intel import prompts as intel_prompts
+            key = (self.conv_id, npc_id)
+            first = key not in self._intel_reports
+            with self.store.transaction() as db:
+                lines = intel_prompts.lines(db, npc_id, present, now, deliver_reports=first and player_id in present)
+            said = [l for l in lines if l.startswith("You came to give your report")]
+            if said:
+                self._intel_reports[key] = said
+            elif lines and self._intel_reports.get(key):
+                lines = lines[:-1] + [l.replace("You came to give your report. Give it now",
+                                                "You are giving your report; carry on with it if not finished")
+                                      for l in self._intel_reports[key]] + lines[-1:]
+            return lines
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: intel prompt lines failed; carrying on")
+            return []
+
+    def _intel_notes(self, text: str, context: Any) -> list[str]:
+        """The player approving or declining an order that waits for them, or asking for the latest intelligence."""
+        if not self.intel or self.store is None or self.conv_id is None or context is not self._context or not text:
+            return []
+        if debug_lines.is_debug(text) or self._intel_seen == (self.conv_id, text):
+            return []
+        self._intel_seen = (self.conv_id, text)
+        try:
+            from livingworld.intel import words as intel_words
+            now = context.game_days
+            notes: list[str] = []
+            people = [self._npc_ids.get(c.ref_id) or self._register(c, now)
+                      for c in context.npcs_in_conversation.get_all_characters() if not c.is_player_character]
+            with self.store.transaction() as db:
+                for npc_id in people:
+                    notes += intel_words.notes(db, npc_id, text, now)
+            for n in notes:
+                logger.log(23, f"Living World intel: {n}")
+            return notes
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: intel words failed; carrying on")
             return []
 
     def _companion_lines(self, character: Any, npc_id: int, squad_lines: list[str], player_id: int | None,

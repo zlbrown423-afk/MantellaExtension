@@ -274,7 +274,8 @@ def test_a_failure_in_the_middle_rolls_everything_back(tmp_path, approved, monke
 def test_a_failed_backup_verification_stops_before_any_change(tmp_path, approved, monkeypatch):
     path = make_world(tmp_path)
     before = table_dump(path)
-    monkeypatch.setattr(sc, "_counts", lambda db: {"x": len(sc._tables(db)) + id(db) % 7})
+    calls = iter(range(1000))   # every count differs, so the backup never verifies (id() % 7 could repeat)
+    monkeypatch.setattr(sc, "_counts", lambda db: {"x": next(calls)})
     with pytest.raises(sc.Refused):
         run_apply(tmp_path, path, approved)
     assert table_dump(path) == before

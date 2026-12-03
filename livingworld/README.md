@@ -1522,9 +1522,52 @@ Test commands (said or typed in a conversation): `debug wardens status | deploy 
 [start end] | tell <name> | recall`. Developer tool: `python -m livingworld.wardens.dev plan [--count N]`,
 `python -m livingworld.wardens.dev --db "<world>.sqlite" status` (opens the save read-only, no migration).
 
-Not built yet (later phases): incidents with provenance, quest templates
-(LWWardensOps.esp), the offscreen tick, couriers. Game side: `Tools/LWRiftenWatch` in Mantella-Spell (spec only until
+Not built yet (later phases): quest templates (LWWardensOps.esp). Incidents with provenance, the offscreen tick,
+couriers and reports moved to the shared intelligence layer (`livingworld/intel/`, below; user decision 2026-12-03). Game side: `Tools/LWRiftenWatch` in Mantella-Spell (spec only until
 built on the PC).
+
+## Autonomous information exchange (`livingworld/intel/`, prototype I0-I4)
+
+Plan doc: https://claude.ai/artifact/P1t7ZCkBS1H3Row14MVtZ1. **Off unless `MANTELLA_LW_INTEL=1`** (test commands off
+with `MANTELLA_LW_INTEL_DEBUG=0`). Migrations 037 (items, verification, routes, deliveries, ticks) and 038
+(directives, reports; `v_known_facts` now leaves network copies out of plain recall). Rules decide everything; the
+only AI is the normal reply of the person the player talks to.
+
+* **Networks and seats** (`intel/data/networks/riften.json`): who sits where, whom they report to and brief on which
+  topics, their clearance (public < internal < restricted < secret) and compartments. Riften, as confirmed by the
+  user 2026-12-03: Zachary central, Maul Captain (the Rift's `guard_captain` office), Indaryn merchant intelligence,
+  Drifa civilian intelligence, Melaran covert handler, Grelka the Wardens, the Riften Wardens undercover, Laila civil
+  administration (the `jarl` office), Ulfric political oversight (remote: couriers take 2 days). Holders are found by
+  placed reference ID then name; a seat stays vacant until the world has met its holder. `seats.appoint` moves a seat
+  in play (`office_term` key `net.riften.<seat>`). The first tick records Maul's pardon and appoints him Captain.
+* **Items** (`intel_item`): one assertion, its topic, classification, place and original source (`root_key`). Each
+  person's copy is their own `knowledge` row (`intel_id`), with teller and parent copy. Provenance levels: firsthand,
+  testimony, secondhand, rumour, suspicion. Status: unverified, supported, corroborated (two independent roots, one of
+  them known), verified (only on a game record, a firsthand report or a substantiated matter; never by simulation),
+  refuted, misleading. Independence is the evidence layer's root rule, so repeated rumours never climb.
+* **The tick** (`intel/tick.py`): at conversation start, each completed 6-hour period since the last one is worked
+  once (at most 14 days): arrivals handed over, new knowledge of seat holders taken in (claims and witnessed events
+  on the network's topics only), offscreen orders worked, new intelligence weighed for orders, things passed on (at
+  most 3 per holder per period, never to someone not cleared, a distrusted colleague is not briefed), daily reports
+  written at 18:00.
+* **Authority** (`intel/data/authority.json`): A acts alone (observe, interview), B when the item meets its condition
+  (search, deploy: corroborated; detain: verified), C only with the player (political arrests, covert operations,
+  martial law, talks). Any action on a protected person or place (the Black-Briars, Mistveil Keep, the Jarl, Ulfric)
+  is C. Offscreen work only reveals what the game or an admin scenario recorded; a detention stays assigned until the
+  game or the player confirms it.
+* **Reports** (`intel/reports.py`): words on the record, delivered when the author next speaks to the player alone;
+  only then does the player hold the items. With others present the author offers to report in private. Asking "any
+  news?" / "latest intelligence" gets the reported items; "you have my permission (order N)" / "denied" answers an
+  order waiting for the player.
+
+Test commands: `debug intel status | seed | tick | report | away | approve N | deny N | done N | scenario warehouse |
+tell <words>`. Journal of a database copy: `python -m livingworld.intel.dev "<copy>.sqlite" [riften] [--tick GT]`
+(`--tick` writes: never on the live file while the game or Mantella runs). Game day N is taken as game_days N-1 to N
+(the scenario fact "day 94, 23:00" is game_days 93.96).
+
+In game (flag on, Riften): `debug intel scenario warehouse`, then let Drifa see or hear of trouble near the Black-Briar
+warehouse; wait a day; Maul should offer his report when you speak to him alone, and Drifa should ask your leave to
+watch the warehouse.
 
 ## Law: the legal code, offices and what people know of it (J1, `livingworld/law/`)
 
