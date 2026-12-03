@@ -1,0 +1,246 @@
+{
+ "_about": "One intelligence network: who sits in which seat, whom they report to and brief, what they may know. Seats are configurable: change a holder, a reporting line or a clearance here and the next tick follows it. Holders: 'player', {'office': <law office key>} (whoever holds that office in this hold now), {'ref_id'/'name'} (one person, found by placed reference ID then by name; a seat stays vacant until the world has met them), {'pool': <display name>} (every NPC of that name, e.g. the generic guards). The confirmed Riften seed (user, 2026-12-03): Zachary central, Maul Captain (pardoned and appointed), Indaryn merchant intelligence, Drifa civilian intelligence, Melaran covert, Laila civil administration, Ulfric political oversight.",
+ "key": "riften",
+ "name": "the Riften network",
+ "hold": "The Rift",
+ "area": "Riften",
+ "political": {
+  "people": [
+   "Maven Black-Briar",
+   "Hemming Black-Briar",
+   "Sibbi Black-Briar",
+   "Laila Law-Giver",
+   "Ulfric Stormcloak",
+   "Anuriel"
+  ],
+  "places": [
+   "Black-Briar Meadery",
+   "Black-Briar Manor",
+   "the Black-Briar warehouse",
+   "Mistveil Keep"
+  ]
+ },
+ "seats": [
+  {
+   "key": "central",
+   "title": "central authority",
+   "holder": "player",
+   "clearance": "secret",
+   "topics": [
+    "security",
+    "crime",
+    "commerce",
+    "civic",
+    "politics",
+    "covert"
+   ],
+   "compartments": [
+    "covert"
+   ]
+  },
+  {
+   "key": "jarl",
+   "title": "civil administration",
+   "holder": {
+    "office": "jarl"
+   },
+   "clearance": "restricted",
+   "topics": [
+    "civic",
+    "commerce",
+    "politics",
+    "security",
+    "crime"
+   ]
+  },
+  {
+   "key": "captain",
+   "title": "Captain of the Guard",
+   "holder": {
+    "office": "guard_captain"
+   },
+   "clearance": "restricted",
+   "topics": [
+    "security",
+    "crime",
+    "civic"
+   ],
+   "reports_to": [
+    "central"
+   ],
+   "briefs": [
+    {
+     "seat": "jarl",
+     "topics": [
+      "security",
+      "crime"
+     ]
+    },
+    {
+     "seat": "political",
+     "topics": [
+      "politics"
+     ],
+     "only": "verified"
+    }
+   ],
+   "tasks": [
+    "guard"
+   ]
+  },
+  {
+   "key": "guard",
+   "title": "Riften guard",
+   "holder": {
+    "pool": "Riften Guard"
+   },
+   "clearance": "internal",
+   "topics": [
+    "security",
+    "crime"
+   ],
+   "reports_to": [
+    "captain"
+   ]
+  },
+  {
+   "key": "wardens",
+   "title": "Plains Wardens commander",
+   "holder": {
+    "ref_id": "0x0004E0B3",
+    "name": "Grelka"
+   },
+   "clearance": "secret",
+   "topics": [
+    "security",
+    "crime",
+    "covert"
+   ],
+   "compartments": [
+    "covert"
+   ],
+   "reports_to": [
+    "central"
+   ]
+  },
+  {
+   "key": "handler",
+   "title": "covert operations",
+   "holder": {
+    "ref_id": "0x0001A638",
+    "name": "Melaran"
+   },
+   "clearance": "secret",
+   "topics": [
+    "security",
+    "crime",
+    "covert",
+    "politics"
+   ],
+   "compartments": [
+    "covert"
+   ],
+   "reports_to": [
+    "central"
+   ],
+   "briefs": [
+    {
+     "seat": "wardens",
+     "topics": [
+      "security",
+      "covert"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "undercover",
+   "title": "undercover Warden",
+   "holder": {
+    "detachment": "riften"
+   },
+   "clearance": "restricted",
+   "topics": [
+    "security",
+    "crime",
+    "covert"
+   ],
+   "compartments": [
+    "covert"
+   ],
+   "reports_to": [
+    "handler"
+   ],
+   "channel": "handler"
+  },
+  {
+   "key": "merchant",
+   "title": "merchant intelligence",
+   "holder": {
+    "ref_id": "0x00019DCE",
+    "name": "Indaryn"
+   },
+   "clearance": "restricted",
+   "topics": [
+    "commerce",
+    "crime",
+    "civic",
+    "security"
+   ],
+   "reports_to": [
+    "central"
+   ],
+   "briefs": [
+    {
+     "seat": "jarl",
+     "topics": [
+      "commerce",
+      "civic"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "civilian",
+   "title": "civilian intelligence",
+   "holder": {
+    "ref_id": "0x00019DCF",
+    "name": "Drifa"
+   },
+   "clearance": "internal",
+   "topics": [
+    "civic",
+    "crime",
+    "security",
+    "commerce"
+   ],
+   "reports_to": [
+    "merchant"
+   ],
+   "briefs": [
+    {
+     "seat": "captain",
+     "topics": [
+      "security",
+      "crime"
+     ]
+    }
+   ]
+  },
+  {
+   "key": "political",
+   "title": "political oversight",
+   "holder": {
+    "ref_id": "0x0001B131",
+    "name": "Ulfric Stormcloak"
+   },
+   "clearance": "restricted",
+   "topics": [
+    "politics"
+   ],
+   "remote": true
+  }
+ ],
+ "courier_days": 2.0,
+ "report_hour": 18
+}

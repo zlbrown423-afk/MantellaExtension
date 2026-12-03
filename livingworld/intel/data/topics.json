@@ -1,0 +1,23 @@
+{
+  "_about": "Which topic an incoming piece of knowledge belongs to, by claim act or world event type (prefix match), and the words that mark a topic in free text. First match wins; anything else is 'civic'.",
+  "acts": {
+    "crime": ["stole", "killed", "murdered", "assaulted", "threatened", "smuggled", "bribed", "extorted", "attacked", "broke_in", "fenced", "robbed", "grabbed"],
+    "security": ["armed", "gathered", "patrolled", "deserted", "spied"],
+    "commerce": ["bought", "sold", "traded", "delivered", "shipped", "owed", "paid"],
+    "politics": ["sided_with", "swore_to", "met_with", "plotted", "appointed", "pardoned"],
+    "covert": ["undercover", "informed_on"]
+  },
+  "events": {
+    "crime": ["crime", "guard.incident", "theft", "murder", "assault"],
+    "security": ["wardens.", "guard.", "combat"],
+    "commerce": ["trade", "ledger"],
+    "politics": ["law.", "diplomacy.", "lordship."]
+  },
+  "words": {
+    "crime": ["steal", "stole", "theft", "murder", "kill", "smuggl", "skooma", "bribe", "extort", "threat", "fence", "thieves guild", "contraband"],
+    "security": ["guard", "patrol", "armed", "bandit", "attack", "watch", "gate"],
+    "commerce": ["shipment", "delivery", "cargo", "price", "coin", "merchant", "warehouse", "trade", "mead"],
+    "politics": ["jarl", "ulfric", "stormcloak", "imperial", "black-briar", "court", "election"],
+    "covert": ["undercover", "informant", "handler", "cover"]
+  }
+}
