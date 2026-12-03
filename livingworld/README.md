@@ -1599,6 +1599,15 @@ the gap; Mjoll repeated it, and Mantella's summary kept "the Beanery" as a Rifte
   conversation's stored lines are rewritten (`utterance_correction`, source player_confirmed, raw text kept), every
   NPC present is told the right name, the misheard name is never kept as anyone's invented place, and summaries read
   the real name. The prompt is shown with the `[Mic]` lines (same keys, no Papyrus change).
+- **People and ordinary words are never places** (fix 2026-12-03). Before it, summaries read "Jarl a place Anuriel
+  called 'Laila Law-Giver' (nobody has found such a place)" and "a place Jarl Ulfric Stormcloak called 'the way'":
+  unmet characters were not known as people, "the Way of the Voice" was cut to "the Way", and the rewrite matched
+  "the way" in lowercase. Now every character in `data/Skyrim/skyrim_characters.csv` (with or without a title)
+  is a person, single ordinary words (`detect.COMMON_WORDS`) are not place names, a claimed name is only matched
+  with its capital, and old wrong claim rows are skipped by every reader (no DB edit needed). Text already written
+  is put back when read (`claims.unannotate`); to fix the stored text itself:
+  `python -m livingworld.grounding.repair summaries <conversations\<world>> --out <empty folder>` (writes repaired
+  copies, originals untouched) and `python -m livingworld.grounding.repair db <copy.sqlite> [--apply]`.
 
 Off: `MANTELLA_LW_GROUNDING=0` (no prompt block, no checks, no rewriting). Timing (tests): ~0.05 ms per NPC line,
 ~0.2 ms per prompt block, ~11 ms to build the gazetteer once per process; real corpus 0.32 ms per multi-sentence

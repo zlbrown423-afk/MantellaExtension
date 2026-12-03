@@ -14,7 +14,9 @@ Sources, merged (a name is real when any of them has it):
 
 ``realms`` (Cyrodiil, Sovngarde...) are real world names too, just not places in Skyrim. ``not_places`` are
 capitalised words that are not places (the Thieves Guild, Talos, Nords, month names) so the checker does not take
-them for one.
+them for one. ``people`` are the names of every character Mantella knows (``data/Skyrim/skyrim_characters.csv``,
+about 2,900 names, met or not): "Laila Law-Giver" and "Maul" are people, never places, even before the player has
+met them (2026-12-03: summaries had read "Jarl a place Anuriel called 'Laila Law-Giver'").
 
 Built once per process (a few ms, cached); ``reset()`` drops the cache (tests, a fresh scan).
 """
@@ -32,6 +34,13 @@ DATA_PACKAGE = "livingworld.grounding.data"
 VANILLA_FILE = "places_vanilla.json"
 INSTALLED_FILE = "places_installed.json"
 INSTALLED_ENV = "MANTELLA_LW_PLACES_FILE"   # explicit path to places_installed.json (optional)
+
+CHARACTERS_FILE = Path(__file__).resolve().parents[2] / "data" / "Skyrim" / "skyrim_characters.csv"
+# words in front of a name that make it a person ("Jarl Laila Law-Giver"); detect.TITLES is the same list
+PERSON_TITLES = {"king", "queen", "general", "commander", "legate", "jarl", "captain", "sergeant", "lord", "lady",
+                 "thane", "housecarl", "steward", "master", "brother", "sister", "ser", "sir", "elder", "emperor",
+                 "empress", "count", "countess", "prince", "princess", "guardsman", "father", "mother", "uncle", "aunt",
+                 "mistress", "madam", "madame", "dame", "arch-mage", "archmage", "high", "old", "young", "little", "big"}
 
 SETTLEMENT_KINDS = {"city", "town", "village"}
 VENUE_KINDS = ("inn", "tavern", "shop", "smithy", "guild", "temple", "castle", "jail", "landmark", "district")
@@ -61,6 +70,7 @@ class Gazetteer:
     places: dict[str, list[Place]] = field(default_factory=dict)   # norm(name) -> places of that name
     realms: set[str] = field(default_factory=set)
     not_places: set[str] = field(default_factory=set)
+    people: set[str] = field(default_factory=set)                  # norm(name) of known characters (and first names)
     settlement_of: dict[str, str] = field(default_factory=dict)    # norm(settlement) -> its own spelling
     hold_of: dict[str, str] = field(default_factory=dict)          # norm(settlement) -> hold
     sources: dict[str, int] = field(default_factory=dict)
@@ -99,6 +109,16 @@ class Gazetteer:
 
     def is_not_place(self, name: str) -> bool:
         return norm(name) in self.not_places
+
+    def is_person(self, name: str) -> bool:
+        """A character's name, with or without a title in front ("Jarl Laila Law-Giver", "Maul")."""
+        key = norm(name)
+        if not key:
+            return False
+        if key in self.people:
+            return True
+        first, _, rest = key.partition(" ")
+        return bool(rest) and first in PERSON_TITLES and (rest in self.people or self.is_person(rest))
 
     def settlement_for(self, location: str) -> str | None:
         """The town a game location name belongs to: 'The Ragged Flagon' -> 'Riften', 'Riften' -> 'Riften'."""
@@ -217,6 +237,31 @@ def _installed(g: Gazetteer, paths: list[Path] | None = None) -> None:
         return   # the first file found is the whole installed game
 
 
+def _characters(g: Gazetteer, path: Path | None = None) -> None:
+    """Every character name Mantella ships, as people: full names always; a first name too ("Maul", "Laila") when
+    it is not a place and starts at most two names (so "Bandit Chief" / "Imperial Soldier" add no "Bandit")."""
+    import csv
+    path = path or CHARACTERS_FILE
+    try:
+        with open(path, encoding="utf-8-sig", newline="") as f:
+            names = [r.get("name") or "" for r in csv.DictReader(f)]
+    except Exception:
+        return
+    keys = [norm(n) for n in names]
+    starts: dict[str, set[str]] = {}
+    for key in keys:
+        if " " in key:
+            starts.setdefault(key.split(" ")[0], set()).add(key)
+    for key in keys:
+        if len(key) < 3 or key in g.places or key in g.realms:
+            continue
+        g.people.add(key)
+        first = key.split(" ")[0]
+        if (first != key and len(first) >= 3 and len(starts.get(first, ())) <= 2 and first not in g.places
+                and first not in g.realms and first not in PERSON_TITLES and first not in g.not_places):
+            g.people.add(first)
+
+
 @functools.lru_cache(maxsize=1)
 def gazetteer() -> Gazetteer:
     g = Gazetteer()
@@ -224,6 +269,7 @@ def gazetteer() -> Gazetteer:
     _markers(g)
     _living_world_data(g)
     _installed(g)
+    _characters(g)
     return g
 
 

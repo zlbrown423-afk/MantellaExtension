@@ -532,3 +532,120 @@ def test_no_prompt_for_real_places_or_someone_elses_invention(store, ratway, mon
     lw._place_player("Let's go to the Bee and Barb.", ctx)
     lw._place_player("I said hello to you.", ctx)
     assert lw.tone_hud_lines() == [] and lw._place_notes == []
+
+
+# ---- 2026-12-03: people and ordinary words were taken for invented places ----
+ANURIEL_SUMMARY = ("Anuriel told Zachary Lex that Maven Black-Briar has more say in Riften than Jarl Laila Law-Giver, "
+                   "and that Maul answers to Maven.")
+BAD_SUMMARY = ("Anuriel told Zachary Lex that Maven Black-Briar has more say in Riften than Jarl a place Anuriel "
+               "called 'Laila Law-Giver' (nobody has found such a place), and that Maul answers to Maven.")
+ULFRIC_BAD = ("Ulfric spoke of being trained in a place Jarl Ulfric Stormcloak called 'the way' (nobody has found "
+              "such a place) of the Voice and said Skyrim must find its own way.")
+
+
+def test_known_characters_are_people_not_places():
+    g = G.gazetteer()
+    for name in ("Laila Law-Giver", "Jarl Laila Law-Giver", "Maul", "Indaryn", "Drifa", "Grelka", "Maven Black-Briar"):
+        assert g.is_person(name), name
+    assert not g.is_person("the Beanery")
+    assert not g.is_person("Riften")
+
+
+@pytest.mark.parametrize("line", [
+    "Go to Laila Law-Giver if you want the Jarl's ear.",
+    "You should speak to Jarl Laila Law-Giver about that.",
+    "Ask at Maul, he knows everyone.",
+    "Bring it to Indaryn at the farm.",
+    "I was trained in the Way of the Voice at High Hrothgar.",
+    "Lead us to the Way, and we'll follow.",
+    "We'll meet at the End of all this.",
+    "Head to Grelka's stall in the market.",
+])
+def test_people_and_ordinary_words_are_not_unverified_places(line):
+    assert D.unverified(line, set()) == []
+
+
+def test_beanery_still_found():
+    assert [m.key for m in D.unverified(DIRGE_LINE, set())] == ["beanery"]
+
+
+def test_annotate_leaves_people_and_lowercase_words_alone():
+    claims = {"laila law-giver": "Anuriel", "way": "Ulfric Stormcloak", "beanery": "Dirge"}
+    assert C.annotate(ANURIEL_SUMMARY, claims) == ANURIEL_SUMMARY
+    text = "Ulfric said Skyrim must find its own way. Dirge sent them to the Beanery."
+    out = C.annotate(text, claims)
+    assert "its own way" in out
+    assert "a place Dirge called 'the Beanery' (nobody has found such a place)" in out
+
+
+def test_annotate_needs_a_capital():
+    assert C.annotate("They lost the beanery receipt.", {"beanery": "Dirge"}) == "They lost the beanery receipt."
+
+
+def test_repeats_need_a_capital():
+    assert C.repeats("That is the way of things.", ["way"]) == []
+    assert C.repeats("The Beanery sounds promising.", ["beanery"]) == [("beanery", "The Beanery")]
+
+
+def test_unannotate_restores_people_and_words_keeps_real_claims():
+    assert C.unannotate(BAD_SUMMARY) == ANURIEL_SUMMARY
+    assert C.unannotate(ULFRIC_BAD) == ("Ulfric spoke of being trained in the way of the Voice and said Skyrim must "
+                                         "find its own way.")
+    good = C.annotate(SUMMARY, {"beanery": "Dirge"})
+    assert "a place Dirge called 'the Beanery'" in good
+    assert C.unannotate(good) == good
+    mine = "a place I called 'Maul' (nobody has found such a place) and a place I made up, 'the Way'"
+    assert C.unannotate(mine) == "Maul and the Way"
+
+
+def test_old_bad_claim_rows_are_ignored(store, ratway):
+    ids, conv = ratway, ratway["conv"]
+    with store.transaction() as db:
+        for name in ("Laila Law-Giver", "the way"):
+            db.execute("INSERT INTO place_claim (timeline_id, name, name_key, said_by_id, conv_id, heard_by_json,"
+                       " source, game_time) VALUES (1, ?, ?, ?, ?, '[]', 'live', 90.0)",
+                       (name, G.norm(name), ids["dirge"], conv))
+    with store.reading() as db:
+        names, _ = C.claims_on_timeline(db)
+        here, _ = C.claims_for_conversation(db, conv)
+        known = C.known_claim_keys(db)
+    assert "laila law-giver" not in names and "way" not in names
+    assert "laila law-giver" not in here and "way" not in here
+    assert "way" not in known
+    with store.transaction() as db:
+        res = C.check_line(db, "Skyrim will find its own way.", ids["dirge"], set(), conv, None, "Riften", [], 91.0)
+    assert res.recorded == []
+
+
+def test_repair_summaries_and_db(tmp_path):
+    from livingworld.grounding import repair
+    src = tmp_path / "ZacharyLex1" / "Anuriel"
+    src.mkdir(parents=True)
+    good = C.annotate(SUMMARY, {"beanery": "Dirge"})
+    (src / "Anuriel_summary_1.txt").write_text(BAD_SUMMARY + "\n\n" + good + "\n", encoding="utf-8")
+    other = tmp_path / "ZacharyLex1" / "Dirge"
+    other.mkdir()
+    (other / "Dirge_summary_1.txt").write_text(good, encoding="utf-8")
+    out = tmp_path / "out"
+    changed = repair.repair_summaries(tmp_path / "ZacharyLex1", out)
+    assert [str(rel).replace("\\", "/") for rel, _ in changed] == ["Anuriel/Anuriel_summary_1.txt"]
+    assert (out / "Anuriel" / "Anuriel_summary_1.txt").read_text(encoding="utf-8") == ANURIEL_SUMMARY + "\n\n" + good + "\n"
+    assert (src / "Anuriel_summary_1.txt").read_text(encoding="utf-8").startswith(BAD_SUMMARY)   # original untouched
+
+    import sqlite3
+    path = tmp_path / "w.sqlite"
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE memory (mem_id INTEGER PRIMARY KEY, content TEXT, n INTEGER)")
+    db.executemany("INSERT INTO memory (content, n) VALUES (?, 1)", [(BAD_SUMMARY,), (good,), ("plain",)])
+    db.commit()
+    db.close()
+    found = repair.repair_db(path)
+    assert [(t, c, r) for t, c, r, _o, _n in found] == [("memory", "content", 1)]
+    db = sqlite3.connect(path)
+    assert db.execute("SELECT content FROM memory WHERE mem_id = 1").fetchone()[0] == BAD_SUMMARY   # dry run
+    db.close()
+    repair.repair_db(path, apply=True)
+    db = sqlite3.connect(path)
+    assert db.execute("SELECT content FROM memory WHERE mem_id = 1").fetchone()[0] == ANURIEL_SUMMARY
+    assert db.execute("SELECT content FROM memory WHERE mem_id = 2").fetchone()[0] == good
+    db.close()
