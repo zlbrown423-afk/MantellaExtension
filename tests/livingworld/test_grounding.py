@@ -636,6 +636,9 @@ def test_repair_summaries_and_db(tmp_path):
     path = tmp_path / "w.sqlite"
     db = sqlite3.connect(path)
     db.execute("CREATE TABLE memory (mem_id INTEGER PRIMARY KEY, content TEXT, n INTEGER)")
+    db.execute("CREATE VIRTUAL TABLE memory_fts USING fts5(content, content='memory', content_rowid='mem_id')")
+    db.execute("CREATE TRIGGER memory_fts_ai AFTER INSERT ON memory BEGIN"
+               " INSERT INTO memory_fts(rowid, content) VALUES (NEW.mem_id, NEW.content); END")
     db.executemany("INSERT INTO memory (content, n) VALUES (?, 1)", [(BAD_SUMMARY,), (good,), ("plain",)])
     db.commit()
     db.close()
@@ -648,4 +651,8 @@ def test_repair_summaries_and_db(tmp_path):
     db = sqlite3.connect(path)
     assert db.execute("SELECT content FROM memory WHERE mem_id = 1").fetchone()[0] == ANURIEL_SUMMARY
     assert db.execute("SELECT content FROM memory WHERE mem_id = 2").fetchone()[0] == good
+    # the full-text index follows the repaired text (rebuilt, never written row by row)
+    assert db.execute("SELECT rowid FROM memory_fts WHERE memory_fts MATCH 'nobody'").fetchall() == [(2,)]
+    assert db.execute("SELECT rowid FROM memory_fts WHERE memory_fts MATCH 'supported OR Maul'").fetchall() == [(1,)]
+    db.execute("INSERT INTO memory_fts(memory_fts) VALUES ('integrity-check')")
     db.close()
