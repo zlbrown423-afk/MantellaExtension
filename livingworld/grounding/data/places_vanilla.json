@@ -161,7 +161,7 @@
   "the Velothi Mountains", "the Sea of Ghosts", "Lake Honrich", "Lake Ilinalta", "the White River", "the Karth River",
   "Blackreach", "Red Mountain", "the Red Mountain", "Ald'ruhn", "Vivec", "Sadrith Mora", "Ebonheart", "Windhelm Bridge"
  ],
- "not_places": [
+ "not_places": ["the Way of the Voice", "Way of the Voice", "the Voice", "the Thu'um", 
   "Thieves Guild", "the Thieves Guild", "Dark Brotherhood", "the Dark Brotherhood", "the Companions", "Companions",
   "the Legion", "Imperial Legion", "the Imperial Legion", "Stormcloaks", "the Stormcloaks", "the Thalmor", "Thalmor",
   "the Empire", "the Aldmeri Dominion", "the Dominion", "the Greybeards", "Greybeards", "the Blades", "the Silver Hand",

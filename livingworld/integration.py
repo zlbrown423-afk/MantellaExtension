@@ -2711,7 +2711,8 @@ class LivingWorld:
         for k, v in more.items():
             names.setdefault(k, v)
             intents.setdefault(k, more_intents.get(k, "unknown"))
-        out = place_claims.annotate(place_claims.apply_corrections(summary, fixed), names, None, intents)
+        out = place_claims.annotate(place_claims.apply_corrections(place_claims.unannotate(summary), fixed), names,
+                                    None, intents)
         if out != summary:
             logger.log(23, "Living World grounding: marked invented place names in a new summary as claims")
         return out
@@ -2751,10 +2752,10 @@ class LivingWorld:
         with self._store_for(world_id).reading() as db:
             names, intents = place_claims.claims_on_timeline(db)
             fixed = place_claims.corrections_on_timeline(db)
-        if not names and not fixed:
-            return None
-        out = [place_claims.annotate(place_claims.apply_corrections(line, fixed), names, None, intents)
-               for line in lines]
+        # names wrongly marked as invented places before 2026-12-03 ("Jarl a place Anuriel called 'Laila
+        # Law-Giver'") read as written, even in summary files not yet repaired
+        out = [place_claims.annotate(place_claims.apply_corrections(place_claims.unannotate(line), fixed), names,
+                                     None, intents) for line in lines]
         return out if out != lines else None
 
     def _ground_scan_once(self, store: WorldStore) -> None:
