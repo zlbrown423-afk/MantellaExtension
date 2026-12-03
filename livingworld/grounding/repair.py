@@ -59,8 +59,12 @@ def repair_db(path: Path, apply: bool = False) -> list[tuple[str, str, object, s
     db = sqlite3.connect(str(path))
     found = []
     try:
-        tables = [r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type = 'table'"
-                                           " AND name NOT LIKE 'sqlite_%'").fetchall()]
+        rows = db.execute("SELECT name, sql FROM sqlite_master WHERE type = 'table'"
+                          " AND name NOT LIKE 'sqlite_%'").fetchall()
+        # full-text indexes (memory_fts, content='memory') are not written directly: they and their shadow tables
+        # are skipped and rebuilt from their content table after the repair
+        fts = [n for n, sql in rows if "VIRTUAL TABLE" in (sql or "").upper()]
+        tables = [n for n, _sql in rows if n not in fts and not any(n.startswith(f + "_") for f in fts)]
         for table in tables:
             cols = [r[1] for r in db.execute(f'PRAGMA table_info("{table}")').fetchall()
                     if (r[2] or "").upper() in {"TEXT", ""} or "CHAR" in (r[2] or "").upper()]
@@ -80,6 +84,8 @@ def repair_db(path: Path, apply: bool = False) -> list[tuple[str, str, object, s
             with db:
                 for table, col, rowid, _old, new in found:
                     db.execute(f'UPDATE "{table}" SET "{col}" = ? WHERE rowid = ?', (new, rowid))
+                for name in fts:
+                    db.execute(f'INSERT INTO "{name}"("{name}") VALUES (\'rebuild\')')
     finally:
         db.close()
     return found
