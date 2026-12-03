@@ -9,8 +9,10 @@ Greymoor", "at the Bee and Barb", "drinks at the Frozen Hearth") or ending in a 
 - ``unverified``: in a place position, but nothing in the game has that name. This is what the rest of the
   grounding package acts on.
 
-Names of people (anyone in the conversation, anyone in the world database), gods, factions, races and months are
-not places and are skipped. Lowercase descriptions ("the tavern near the market") are never names, so a generic
+Names of people (anyone in the conversation, anyone in the world database, any character Mantella knows, with or
+without a title in front), gods, factions, races and months are not places and are skipped, and so is a single
+ordinary word with a capital ("the Way", "the End", "the Truth"): a made-up place is a name, not a dictionary
+word. Lowercase descriptions ("the tavern near the market") are never names, so a generic
 recommendation always passes.
 """
 from __future__ import annotations
@@ -54,6 +56,28 @@ TITLES = {"king", "queen", "general", "commander", "legate", "jarl", "captain", 
           "housecarl", "steward", "master", "brother", "sister", "ser", "sir", "elder", "emperor", "empress", "count",
           "countess", "high", "prince", "princess", "guardsman", "guard", "father", "mother", "uncle", "aunt",
           "old", "young", "little", "big", "mistress", "madam", "madame", "dame", "arch-mage", "archmage", "court"}
+# ordinary words: "the Way" (of the Voice), "the End", "the Truth" said with a capital are not names of places.
+# A single-word name made of one of these is never taken as a place; "the Beanery" is not in it.
+COMMON_WORDS = {
+    "way", "path", "road", "end", "beginning", "start", "truth", "light", "dark", "darkness", "voice", "word",
+    "words", "law", "laws", "one", "ones", "all", "gods", "god", "divine", "divines", "dead", "living", "night",
+    "day", "dawn", "dusk", "morning", "evening", "sun", "moon", "moons", "stars", "sky", "storm", "wind", "fire",
+    "ice", "frost", "snow", "rain", "sea", "water", "earth", "land", "lands", "world", "realm", "north", "south",
+    "east", "west", "people", "folk", "men", "man", "woman", "women", "family", "home", "house", "hall", "throne",
+    "crown", "king", "queen", "jarl", "empire", "war", "peace", "battle", "fight", "blood", "honor", "honour",
+    "glory", "faith", "hope", "fate", "doom", "time", "past", "future", "today", "tomorrow", "plan", "deal", "job",
+    "work", "task", "matter", "business", "trade", "coin", "gold", "silver", "letter", "note", "book", "map",
+    "list", "law-giver", "lawgiver", "watch", "guard", "door", "gate", "gates", "wall", "walls", "street",
+    "streets", "market", "square", "city", "town", "village", "hold", "keep", "camp", "inn", "tavern", "shop",
+    "wilds", "wild", "wilderness", "mountains", "mountain", "hills", "hill", "woods", "wood", "forest", "river",
+    "lake", "coast", "shore", "border", "frontier", "front", "line", "lines", "plains", "tundra", "marsh",
+    "swamp", "beast", "beasts", "dragon", "dragons", "wolf", "bear", "dream", "dreams", "mind", "soul", "souls",
+    "spirit", "spirits", "heart", "hand", "eye", "eyes", "voice", "thu'um", "tongue", "tongues", "call", "cause",
+    "order", "chaos", "void", "abyss", "beyond", "afterlife", "other", "others", "rest", "rule", "rules", "code",
+    "oath", "vow", "promise", "game", "games", "hunt", "chase", "feast", "festival", "wedding", "funeral",
+    "harvest", "lord", "lady", "master", "boss", "chief", "elder", "elders", "council", "court", "crowd", "dock",
+    "docks", "outside", "inside", "south", "first", "last", "next", "same", "old", "new", "great", "greatest",
+}
 NEAR_CUTOFF = 0.85          # "Cunning Brew Meadery" -> Honningbrew Meadery
 SUGGEST_CUTOFF = 0.6        # a guess shown to the player, who confirms it or spells the name
 NEAR_CUTOFF_SAME_START = 0.75   # "Haunting Brew Metery" -> Honningbrew Meadery (same first letter)
@@ -61,7 +85,7 @@ NEAR_CUTOFF_SAME_START = 0.75   # "Haunting Brew Metery" -> Honningbrew Meadery 
 
 # a capitalised run: words with an initial capital, joined by of/and/the/&/'s, hyphens allowed inside words
 _WORD = r"[A-Z][A-Za-z'’\-]*"
-_NAME_RE = re.compile(rf"\b((?:[Tt]he\s+)?{_WORD}(?:\s+(?:(?:of|and|the|&|in|on)\s+)?{_WORD})*)")
+_NAME_RE = re.compile(rf"\b((?:[Tt]he\s+)?{_WORD}(?:\s+(?:of\s+the\s+|(?:of|and|the|&|in|on)\s+)?{_WORD})*)")
 _SENTENCE_START = re.compile(r"(?:^|[.!?;:\"“]\s*)$")
 
 
@@ -145,8 +169,10 @@ def find(text: str, people: set[str] | None = None, g: Gazetteer | None = None) 
         key = norm(name)
         if len(key) < 3:
             continue
-        if g.is_not_place(name) or key in people or norm(body) in people:
+        if g.is_not_place(name) or key in people or norm(body) in people or g.is_person(body):
             continue
+        if len(words) == 1 and norm(body) in COMMON_WORDS:
+            continue      # "the Way", "the End": an ordinary word with a capital
         found = g.find(name)
         if not found and venue:
             # "the Bee and Barb Inn" / "the Ragged Flagon Tavern": the name without its building word
@@ -164,13 +190,13 @@ def find(text: str, people: set[str] | None = None, g: Gazetteer | None = None) 
             continue
         if not has_the and not venue:
             # "go to Brynjolf", "ask Vekel": a bare name after a cue is someone's name far more often than a place
-            if any(w in people for w in (norm(x) for x in words)) or len(words) == 1:
+            if any(w in people or w in g.people for w in (norm(x) for x in words)) or len(words) == 1:
                 continue
-        if all(norm(w) in people or g.is_not_place(w) for w in words):
+        if all(norm(w) in people or norm(w) in g.people or g.is_not_place(w) for w in words):
             continue
         plain = [re.sub(r"[^a-z'\-]", "", w.lower()) for w in words]
-        if not has_the and plain and plain[0] in TITLES and not venue:
-            continue      # "General Tullius"
+        if plain and plain[0] in TITLES and not venue and (not has_the or len(words) >= 2):
+            continue      # "General Tullius", "the Jarl Laila"
         if all(w in GENERIC_WORDS or g.settlement_for(w) == w.capitalize() for w in plain if w):
             continue      # "the Stables", "the Riften Council", "the Imperial Camp"
         if plain and plain[-1] in ORG_WORDS:

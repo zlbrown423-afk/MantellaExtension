@@ -31,7 +31,7 @@ import re
 from dataclasses import dataclass, field
 
 from livingworld.grounding import detect
-from livingworld.grounding.gazetteer import Gazetteer, gazetteer, norm, world_places
+from livingworld.grounding.gazetteer import PERSON_TITLES, Gazetteer, gazetteer, norm, world_places
 
 ENV = "MANTELLA_LW_GROUNDING"
 INTENTS = ("unknown", "sincere", "lie", "joke", "story")
@@ -65,14 +65,40 @@ def _timeline(db) -> int:
     return row[0] if row else 1
 
 
+def sound(key: str, name: str | None = None, g: Gazetteer | None = None) -> bool:
+    """Whether a recorded claim really is a place name. Claims recorded before 2026-12-03 include people
+    ("Laila Law-Giver", said by Anuriel) and ordinary words ("the Way", from Ulfric's "the Way of the Voice"); the
+    detector no longer makes those, and every reader skips the old rows, so they change nothing and the database
+    needs no edit."""
+    g = g or gazetteer()
+    key = norm(key or "")
+    if len(key) < 3 or g.is_person(key) or g.is_not_place(key) or (name and g.is_person(name)):
+        return False
+    if " " not in key and key in detect.COMMON_WORDS:
+        return False
+    return True
+
+
 def known_claim_keys(db) -> dict[str, tuple[int, int, str]]:
     """name_key -> (origin claim id, origin speaker id, name as first said), for unverified names on this timeline."""
     out: dict[str, tuple[int, int, str]] = {}
     for cid, key, sid, name in db.execute(
             "SELECT claim_id, name_key, said_by_id, name FROM v_place_claim WHERE origin_claim_id IS NULL"
             " AND exists_in_game = 0 ORDER BY game_time, claim_id").fetchall():
-        out.setdefault(key, (cid, sid, name))
+        if sound(key, name):
+            out.setdefault(key, (cid, sid, name))
     return out
+
+
+def _named(text: str, key: str):
+    """The first mention of ``key`` in ``text`` written as a name (its first letter a capital, so "the way" in a
+    sentence is not "the Way"), or None. Matched case-blind otherwise ("the beanery" said in lowercase by the
+    summary model still needs its capital: Mantella writes names with capitals)."""
+    pat = re.compile(rf"(?<![A-Za-z'\"])((?:the\s+)?({re.escape(key)}))(?![A-Za-z])", re.IGNORECASE)
+    for m in pat.finditer(text):
+        if m.group(2)[:1].isupper():
+            return m
+    return None
 
 
 def repeats(text: str, keys) -> list[tuple[str, str]]:
@@ -82,7 +108,7 @@ def repeats(text: str, keys) -> list[tuple[str, str]]:
     for key in keys:
         if not key:
             continue
-        m = re.search(rf"(?<![A-Za-z'])((?:the\s+)?{re.escape(key)})(?![A-Za-z])", text, re.IGNORECASE)
+        m = _named(text, key)
         if m:
             out.append((key, m.group(1)))
     return out
@@ -185,11 +211,15 @@ def annotate(text: str, claims: dict[str, str], owner: str | None = None, intent
     intents = intents or {}
     out = text
     for key, origin in claims.items():
-        pat = re.compile(rf"(?<![A-Za-z'\"])((?:the\s+)?{re.escape(key)})(?![A-Za-z])", re.IGNORECASE)
-        m = pat.search(out)
+        if not sound(key):
+            continue
+        m = _named(out, key)
         if not m:
             continue
         before = out[max(0, m.start() - 20):m.start()].lower()
+        prev = re.findall(r"[A-Za-z'\-]+", out[max(0, m.start() - 30):m.start()])
+        if prev and norm(prev[-1]) in PERSON_TITLES:
+            continue      # "Jarl Laila Law-Giver": a title in front makes it someone's name
         if "called" in before or "'" in out[max(0, m.start() - 1):m.start()] or '"' in out[max(0, m.start() - 1):m.start()]:
             continue
         said = m.group(1)
@@ -206,6 +236,25 @@ def annotate(text: str, claims: dict[str, str], owner: str | None = None, intent
     return out
 
 
+_ANNOTATED = re.compile(
+    r"a place (?:I|[^'()\n]{1,80}?) called '([^'\n]{1,80}?)' \((?:nobody has found such a place|made up by [^()\n]{1,80}?)\)"
+    r"|a place I made up, '([^'\n]{1,80}?)'")
+
+
+def unannotate(text: str, keep=None) -> str:
+    """Undo ``annotate`` for names that are not places after all: "Jarl a place Anuriel called 'Laila Law-Giver'
+    (nobody has found such a place)" reads "Jarl Laila Law-Giver" again. ``keep(name) -> bool`` says which
+    annotations are right and stay (default: every name ``sound`` accepts, like the Beanery)."""
+    if not text or "a place" not in text:
+        return text
+    keep = keep or (lambda name: sound(norm(name), name))
+
+    def put_back(m: re.Match) -> str:
+        name = m.group(1) or m.group(2)
+        return m.group(0) if keep(name) else name
+    return _ANNOTATED.sub(put_back, text)
+
+
 def claims_for_conversation(db, conv_id: int) -> tuple[dict[str, str], dict[str, str]]:
     """(name_key -> who first said it, name_key -> their intent) for the unverified names said in a conversation."""
     names: dict[str, str] = {}
@@ -216,6 +265,8 @@ def claims_for_conversation(db, conv_id: int) -> tuple[dict[str, str], dict[str,
             " JOIN npc n ON n.npc_id = COALESCE(o.said_by_id, c.said_by_id)"
             " WHERE c.conv_id = ? AND c.exists_in_game = 0 AND NOT EXISTS (SELECT 1 FROM v_place_correction k"
             " WHERE k.heard_key = c.name_key) ORDER BY c.claim_id", (conv_id,)).fetchall():
+        if not sound(key):
+            continue
         names.setdefault(key, origin_name)
         intents.setdefault(key, intent)
     return names, intents
@@ -227,6 +278,8 @@ def claims_on_timeline(db) -> tuple[dict[str, str], dict[str, str]]:
     for key, origin_name, intent in db.execute(
             "SELECT c.name_key, n.display_name, c.intent FROM v_place_claim c JOIN npc n ON n.npc_id = c.said_by_id"
             " WHERE c.origin_claim_id IS NULL AND c.exists_in_game = 0 ORDER BY c.game_time, c.claim_id").fetchall():
+        if not sound(key):
+            continue
         names.setdefault(key, origin_name)
         intents.setdefault(key, intent)
     return names, intents
@@ -365,5 +418,6 @@ def _known_any_timeline(db, timeline_id: int) -> dict[str, tuple[int, int, str]]
     for cid, key, sid, name in db.execute(
             "SELECT claim_id, name_key, said_by_id, name FROM place_claim WHERE origin_claim_id IS NULL"
             " AND timeline_id = ? ORDER BY game_time, claim_id", (timeline_id,)).fetchall():
-        out.setdefault(key, (cid, sid, name))
+        if sound(key, name):
+            out.setdefault(key, (cid, sid, name))
     return out
