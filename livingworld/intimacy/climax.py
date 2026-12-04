@@ -7,7 +7,7 @@ hands, feet or thighs on the body, sex inside. OCum's own choice is not read (it
 this is a close guess, not a copy.
 
 * Everyone in the scene remembers it; bystanders who could see remember seeing it.
-* Afterwards, until the person it landed on bathes or swims (``hygiene``), or ``AFTERMATH_HOURS`` pass, the
+* Afterwards, until the person it landed on swims (``perception/body_log.py``), or ``AFTERMATH_HOURS`` pass, the
   people around notice it where it shows: a face always, the body only when that person has nothing on the
   body, "inside" only as what runs down the thighs of someone with nothing on.
 

@@ -5,8 +5,6 @@ Added to that NPC's own prompt only. Covers:
 * clothing: who, including the NPC, has no clothes or armor on their body (from the game's latest
   attire snapshot; others count only if they are in the conversation or the NPC can see them);
 * drink: how much the NPC has had (``intoxication``), and how many drinks they saw others present have;
-* cleanliness: how clean the NPC is, and what they notice about the people they are talking to
-  (``hygiene/noticing.py``), when hygiene is on;
 * privacy: which other adults are nearby but not in the conversation (from the same snapshot), so the
   NPC can judge whether a place is private, for instance before choosing to undress.
 
@@ -60,7 +58,7 @@ def _bare(db, person: AttireNow) -> str:
 
 
 def lines_for(db, npc_id: int, name: str, now_gt: float, present: dict[int, str],
-              attire: dict[int, AttireNow], hygiene: bool = False) -> list[str]:
+              attire: dict[int, AttireNow]) -> list[str]:
     """Prompt lines for ``npc_id``. ``present`` maps everyone in the conversation (player included) to names."""
     lines: list[str] = []
     if is_child(db, npc_id):
@@ -97,10 +95,6 @@ def lines_for(db, npc_id: int, name: str, now_gt: float, present: dict[int, str]
         seen = drinks_seen(db, npc_id, other_id, now_gt)
         if seen >= SEEN_DRINKS_WORTH_MENTIONING:
             lines.append(f"{name} has seen {other_name} have {seen} drinks in the last few hours.")
-
-    if hygiene:
-        from livingworld.hygiene.noticing import lines_for as hygiene_lines
-        lines.extend(hygiene_lines(db, npc_id, name, now_gt, present))
 
     privacy = privacy_line(db, present, attire)
     if privacy:

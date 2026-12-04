@@ -30,7 +30,7 @@ queues it the moment they do, with witnesses.
 
 A ``fight`` record is sent for the player and each adult ally who fought beside them, once the player's
 fight ends: ``hp`` is the lowest share of health they fell to (0..1). A ``swim`` record is sent when the player
-stops swimming: ``dur`` is how long, in seconds. Both only change how clean someone is (see ``hygiene/``).
+stops swimming: ``dur`` is how long, in seconds. Both are logged once each (``perception/body_log.py``); a fight also becomes a shared memory.
 An ``attire`` record also carries ``sex`` (``m`` or ``f``), the actor's sex in game.
 
 Touch consent (``livingworld/touch``) adds ``consent`` to a grab: the kind of touch the person grabbed had

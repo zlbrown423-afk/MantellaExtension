@@ -301,28 +301,19 @@ everything is decided on the server and recorded as having happened off screen (
 
 Everything is on the save timeline: loading an older save takes back the gossip that happened after it.
 
-## Hygiene (H1: who is clean, who is grimy, who notices)
+## Hygiene (removed 2026-12-04)
 
-On with `MANTELLA_LIVING_WORLD=1`. Switch it off with `set MANTELLA_LW_HYGIENE=0`. Plan:
-`hygiene/` and the "NPC Bathing & Hygiene" plan doc.
+The dirt and hygiene system (H1) is gone at the user's request: nobody gets grimy, bloodied or "freshly bathed",
+nobody remarks on anyone's cleanliness, NPCs no longer take baths off screen, and the "debug max dirt" /
+"debug clean" test commands no longer exist (said aloud they are still hidden as debug lines, and do nothing).
+`MANTELLA_LW_HYGIENE` and `MANTELLA_LW_HYGIENE_DEBUG` are no longer read. New personality profiles never
+dislike "dirt and stink" (`poor_hygiene`); stored profiles that have it keep it, but it is never shown to the model.
 
-- Cleanliness is replayed from `hygiene_change` (migration 006) on the save timeline: dirt builds up at a
-  daily rate from each person's work, fights add dirt and blood, swimming washes some off, a bath clears it.
-- Each NPC has their own habits (`hygiene/profile.py`): how clean they want to be, how often they bathe,
-  when in the day. Defaults come from their work and a per-person draw seeded with their form id; sex is
-  never an input. Set any of `hygiene_standard`, `bath_interval_days`, `work_dirt_rate`, `bath_window` in
-  `persona_version.traits_json` to override.
-- NPCs bathe off screen for now: when someone comes up in conversation, the baths they would have taken
-  since are written in at their usual times. Visible bathing near the player is milestone H2.
-- The game sends a `fight` record for the player and each adult ally once a fight ends (lowest health
-  share), and a `swim` record when the player stops swimming. No other game work.
-- Prompt lines: the NPC's own state (grimy, bloodied, freshly bathed), and what they notice about the
-  people in the conversation, once per state (`hygiene_notice`), coloured by their own standards.
-  No LLM calls.
-
-Test command: say or type "debug max dirt" to an NPC to make yourself filthy and bloodied ("debug max dirt
-on Hod" for an NPC in the conversation), and "debug clean" to bathe at once. Off with
-`MANTELLA_LW_HYGIENE_DEBUG=0`.
+What is left: the game still sends a `fight` record for the player and each adult ally once a fight ends, and
+a `swim` record when the player stops swimming. `perception/body_log.py` logs each once (no dirt, no blood) in
+the old `hygiene_change` table (migration 006 is kept, so old databases still open; nothing was deleted from
+them). Fights still count for guard duty and become shared fight memories; a swim still washes off the mess
+after an intimate scene (`intimacy/climax.py`).
 
 What someone with no clothes on looks like depends on the body mods: `set MANTELLA_LW_UNDRESSED_LOOK=`
 `underwear` (vanilla bodies), `female_nude` (CBBE / BHUNP; the default) or `nude` (also SOS / TNG). The game
@@ -930,7 +921,7 @@ them, and how badly they got hurt ("I came out of it without a scratch" / "I was
 An NPC who was in the player's squad remembers being out on patrol with them. The player keeps their own memories.
 
 Only a fight the player took part in, beside at least one NPC, is stored. Children are left out. The same fight
-sent twice (an older save loaded) is stored once. The existing hygiene and guard-duty handling of each record is
+sent twice (an older save loaded) is stored once. The existing fight log and guard-duty handling of each record is
 unchanged. Off with `MANTELLA_LW_COMBAT=0`. No migration: it uses `world_event`, `event_witness` and `memory`.
 
 What it does not know, and so never says: who the enemies were, how many, who won, or who died (a dead actor sends
@@ -1170,11 +1161,11 @@ Measured 2026-11-16 (cloud sandbox, three NPCs with the player):
 | x1 (12 days) | 2.2 to 2.4 ms | 7 ms |
 | x10 (~4 months) | 5.6 to 5.9 ms | 25 ms |
 | x50 (~1.6 years) | 24 to 26 ms | 96 ms |
-| x200 (~6.5 years) | 92 to 97 ms | about 7 s (hygiene catch-up, below) |
+| x200 (~6.5 years) | 92 to 97 ms | about 7 s (hygiene catch-up, below; removed since) |
 
 What grows: every timeline-scoped view re-walks the active save's chain of reloads (about two a day of play), and
 `v_relationship` re-adds all relationship changes on each read. After a long jump in game time, hygiene catch-up
-(`hygiene/model.py`: `next_bath_due` calls `state`, which re-reads every hygiene change, every quarter day) cost
+(since removed with the dirt system; was `hygiene/model.py`: `next_bath_due` calls `state`, which re-reads every hygiene change, every quarter day) cost
 1.6 s at x50 and did not settle at x200.
 
 ## Mic capture layer (`livingworld/audio/`, `MANTELLA_LW_AUDIO_V2=1`)

@@ -24,7 +24,7 @@ from livingworld.store.world_store import WorldStore
 logger = utils.get_logger()
 
 # Spells that land as a "hit" but do no harm: animation and expression spells (Anim: Kneel, Face: Gasp)
-# and our own test spells (Debug Bath). The game side skips non-hostile spells; this catches the rest.
+# and our own test spells (the old Debug Bath ones too). The game side skips non-hostile spells; this catches the rest.
 _HARMLESS_SPELL = re.compile(r"^\s*(?:anim|animation|face|expression|emote|pose|debug)\b", re.IGNORECASE)
 
 
@@ -65,7 +65,7 @@ class PerceptionPipeline:
 
     def _combat(self, fights: list[PerceptionRecord]) -> None:
         """The fight records of this batch, as shared fights with each NPC's own memory (livingworld/combat).
-        The hygiene and guard-duty handling of each record has already happened; this only adds the event."""
+        The fight log and guard-duty handling of each record has already happened; this only adds the event."""
         from livingworld.combat import combat_enabled
         if not combat_enabled():
             return
@@ -80,7 +80,7 @@ class PerceptionPipeline:
             from livingworld.perception.attire import AttireTracker
             return AttireTracker(self).record(record)
         if record.type in ("fight", "swim"):
-            return self._hygiene(record)
+            return self._fight_or_swim(record)
         if record.type == "watch":
             return self._guard_watch(record)
         if record.type == "react":
@@ -193,19 +193,17 @@ class PerceptionPipeline:
                        f"{len(outcome.memories)} NPC(s); did not perceive it: {', '.join(unseen) or 'nobody'}")
         return outcome
 
-    def _hygiene(self, record: PerceptionRecord) -> Outcome:
-        """Fights and swims only change how clean someone is: no event, no memories."""
-        from livingworld.hygiene import model as hygiene
+    def _fight_or_swim(self, record: PerceptionRecord) -> Outcome:
+        """Fights and swims are logged once each (``body_log``); a fight may count for a guard duty. Shared
+        fight memories are added afterwards (``_combat``)."""
+        from livingworld.perception import body_log
         actor_id = self.identities.ensure_npc(record.actor.identity(), record.game_time)
         if self._child(actor_id):
             return Outcome(None)
         with self.store.transaction() as db:
-            if record.type == "fight":
-                added = hygiene.record_fight(db, actor_id, record.game_time, record.hp, record.key)
-                if added:
-                    self._guard_fight(db, actor_id, record)
-            else:
-                added = hygiene.record_swim(db, actor_id, record.game_time, record.duration_s, record.key)
+            added = body_log.record(db, actor_id, record.game_time, record.type, record.key)
+            if added and record.type == "fight":
+                self._guard_fight(db, actor_id, record)
         return Outcome(None, duplicate=not added)
 
     @staticmethod

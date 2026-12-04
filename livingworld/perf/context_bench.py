@@ -428,7 +428,7 @@ def _full_prompt(folder: str, scale: float, reps: int, actors: Any, ScriptedLLM:
         lw.context._Context__game_days = end + 0.05   # the conversation is now at the end of that history
         world = lw._world_id
         # The conversation jumped to the end of a long history in one step, so the first builds also catch
-        # up time-based upkeep (hygiene days, task expiry) for the whole skipped span. That is a one-off of
+        # up time-based upkeep (task expiry) for the whole skipped span. That is a one-off of
         # the jump, not the per-turn cost: build until two builds in a row are within 25% of each other.
         warm, last = [], None
         for _ in range(60):
