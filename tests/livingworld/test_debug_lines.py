@@ -56,7 +56,7 @@ def test_misheard_commands_are_read_as_typed():
     assert c("Debugg guard status") == "debug guard status"
     assert c("the bug guards reinstate") == "debug guard reinstate"
     assert c("debug guard pro-mote") == "debug guard promote"
-    assert c("the bug max dirt") == "debug max dirt"
+    assert c("the bug max dirt") is None    # the dirt test commands are gone (2026-12-04)
     assert c("The bug face happy") == "debug face happy"
     assert c("debug guard incident camp valtheim") == "debug guard incident camp valtheim"
     assert debug_lines.is_debug("The Bug Guard Reinstate")

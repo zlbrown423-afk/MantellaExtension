@@ -49,7 +49,7 @@ def _list(values: list[str]) -> str:
 def _words(key: str, value) -> str:
     attr = schema.BY_KEY[key]
     if attr.kind == "list":
-        return _list([attr.words.get(v, v) for v in value])
+        return _list([attr.words.get(v, v) for v in value if v not in schema.RETIRED])
     if attr.kind == "choice":
         return attr.words.get(value, value)
     return f"{schema.describe_number(value)} {attr.label}"
@@ -118,7 +118,7 @@ def topic_lines(db, p: Profile, player_id: int, player_name: str, text: str, oth
         if key in p.values:
             guide.append(f"{schema.BY_KEY[key].label}: {_words(key, p.values[key])}")
     for key in ("attracted_to", "dislikes"):
-        if p.values.get(key):
+        if [v for v in p.values.get(key) or () if v not in schema.RETIRED]:
             guide.append(f"{schema.BY_KEY[key].label}: {_words(key, p.values[key])}")
     if guide:
         lines.append("How she is (let it show in what she does; " + (
@@ -146,8 +146,11 @@ def topic_lines(db, p: Profile, player_id: int, player_name: str, text: str, oth
         if drawn:
             lines.append(drawn)
     knows = discovery.known(db, p.npc_id, player_id)
+    said = []
     if knows:
-        said = [_known_words(p, item, knows[item]) for item in sorted(knows)]
+        said = [_known_words(p, item, knows[item]) for item in sorted(knows)
+                if item.partition(":")[2] not in schema.RETIRED]
+    if said:
         lines.append(f"{player_name} already knows this about her (from her or what they saw): " + "; ".join(said) + ".")
     if lines:
         lines.append(RULE)

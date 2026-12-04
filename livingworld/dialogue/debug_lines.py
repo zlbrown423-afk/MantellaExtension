@@ -1,6 +1,6 @@
 """Lines that start with "debug" are test commands for the Living World, not speech.
 
-They still run (``debug guard reinstate``, ``debug max dirt``...), but nobody hears them: the NPC is shown a neutral
+They still run (``debug guard reinstate``, ``debug face angry``...), but nobody hears them: the NPC is shown a neutral
 stand-in instead of the words, and the line is kept out of the conversation log the memories, facts, leads and
 diaries are made from, and out of Mantella's summary. Off with ``MANTELLA_LW_HIDE_DEBUG=0`` (the old behaviour:
 the words go to the NPC and are remembered like anything else said).
@@ -9,7 +9,7 @@ Speech recognition often mangles a spoken command (log 2026-11-17: "The Bug Guar
 re-in-state"). :func:`command_text` turns such a line back into the plain typed form ("debug guard reinstate"):
 
 * a misheard "debug" at the start ("the bug", "de bug", "debugg", "d bug"...) counts, but ONLY when the very next
-  word names a command family (guard, face, profile, max dirt, clean, filthy) AND the whole line then parses as a
+  word names a command family (guard, face, profile, charter, diplomacy...) AND the whole line then parses as a
   known command, so ordinary speech that happens to start with "the bug" is left alone;
 * hyphens and spaces inside command words are closed up ("re-in-state", "re in state" -> "reinstate",
   "pro mote" -> "promote"), only where the joined word is a known command word;
@@ -37,7 +37,7 @@ _PREFIXES = (("debug",), ("debugg",), ("debuggy",), ("debugs",), ("debugged",), 
              ("de", "bug"), ("dee", "bug"), ("d", "bug"), ("the", "bug"), ("da", "bug"), ("duh", "bug"),
              ("de", "bugg"), ("the", "bugs"), ("de", "bugs"), ("deeb", "bug"))
 # The word right after the prefix must start one of the command families, so "the bug bit me" is speech.
-_FAMILIES = {"guard", "face", "profile", "max", "maximum", "clean", "filthy", "charter", "diplomacy", "wardens", "warden",
+_FAMILIES = {"guard", "face", "profile", "charter", "diplomacy", "wardens", "warden",
              "intel", "intelligence"}
 _ALIASES = {"guards": "guard", "gard": "guard", "garde": "guard"}
 # How speech recognition writes "thane" (user 2026-11-18: "bain", "fien"). Read as "thane" only as the guard verb.
@@ -70,7 +70,7 @@ def _vocabulary() -> set[str]:
     words |= set(wardens_debug.COMMANDS)
     from livingworld.intel import debug as intel_debug
     words |= set(intel_debug.COMMANDS)
-    words |= _FAMILIES | {"dirt", "dirty", "camp", "road", "brawl", "theft"}
+    words |= _FAMILIES | {"camp", "road", "brawl", "theft"}
     for o in O.orgs():
         words |= {o.hold.lower(), o.key.split("_")[0]} | {r.key for r in o.ranks}
         words |= {w for r in o.ranks for w in r.title.lower().split()}
@@ -100,16 +100,15 @@ def _has_verb(words: list[str]) -> bool:
 
 
 def _parses(line: str) -> bool:
-    """True when ``line`` is a known test command (guard, hygiene, face or profile)."""
+    """True when ``line`` is a known test command (guard, face, profile...)."""
     from livingworld.guard import debug as guard_debug
-    from livingworld.hygiene import debug as hygiene_debug
     from livingworld.personality import debug as personality_debug
     from livingworld.bodylang import face_test
     from livingworld.lordship import debug as lordship_debug
     from livingworld.diplomacy import debug as diplomacy_debug
     from livingworld.wardens import debug as wardens_debug
     from livingworld.intel import debug as intel_debug
-    return any(p(line) is not None for p in (guard_debug.parse, hygiene_debug.parse, face_test.parse,
+    return any(p(line) is not None for p in (guard_debug.parse, face_test.parse,
                                              personality_debug.parse, lordship_debug.parse, diplomacy_debug.parse,
                                              wardens_debug.parse, intel_debug.parse))
 

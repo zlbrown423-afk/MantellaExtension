@@ -84,9 +84,14 @@ def test_two_fights_in_different_places_or_times_stay_separate(pipe):
     assert len(kolbeinn) == 2 and "the cave" in kolbeinn[1]["content"]
 
 
-def test_hygiene_still_sees_every_fight_record(pipe):
-    pipe.ingest(patrol_fight())
+def test_every_fight_record_is_still_logged(pipe):
+    records = patrol_fight()
+    pipe.ingest(records)
     assert pipe.store.scalar("SELECT COUNT(*) FROM npc") == 4
+    logged = "SELECT COUNT(*) FROM hygiene_change WHERE cause = 'fight' AND dirt = 0 AND blood = 0"
+    assert pipe.store.scalar(logged) == len(records)
+    pipe.ingest(records)   # sent again after an older save was loaded: counted once
+    assert pipe.store.scalar(logged) == len(records)
 
 
 def test_a_squad_member_remembers_the_patrol(pipe):

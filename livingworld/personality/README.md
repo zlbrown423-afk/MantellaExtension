@@ -39,7 +39,7 @@ never switch a profile on for anyone marked a child.
 | intimacy_boundary | never / married_only / committed_only / after_courtship / casual_ok | boundary | - |
 | attracted_to_sex | list: male, female | private | - |
 | attracted_to | list: kindness, courage, strength, wit, humour, confidence, ambition, loyalty, gentleness, intelligence, piety, wealth, honesty, mystery, magic, hard_work | personal | - |
-| dislikes | list: arrogance, cruelty, drunkenness, dishonesty, crude_talk, pushiness, cowardice, poor_hygiene, jealousy, recklessness, greed, lawbreaking | personal | - |
+| dislikes | list: arrogance, cruelty, drunkenness, dishonesty, crude_talk, pushiness, cowardice, poor_hygiene (retired: never generated or shown), jealousy, recklessness, greed, lawbreaking | personal | - |
 | boundaries | list: no_public_affection, no_unasked_touch, no_drunk_advances, not_with_strangers, not_with_taken, no_crude_talk, no_rough_handling | boundary | only added, never removed |
 
 Choices and lists don't change over time, with one exception: the `no_unasked_touch` boundary can be added.
@@ -70,7 +70,7 @@ There is no LLM call and no cost. Inputs are, in order:
 2. her traits from `social/traits.py`;
 3. work and standing words in her name and bio;
 4. marriage;
-5. her hygiene standard;
+5. (was her hygiene standard; gone with the dirt system, 2026-12-04);
 6. a draw seeded by her form id.
 
 She gets the same profile in every save and every run. It is stored on first sight and never re-rolled: a bio

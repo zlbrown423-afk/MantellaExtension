@@ -7,7 +7,7 @@ Inputs, in order of weight:
 2. Her personality traits (``social/traits.py``: warmth, reserve, modesty, bold, anxiety, loyal, honest...).
 3. Her work and standing, from her name and Mantella bio (a priestess, a bard, a jarl...).
 4. Her relationships: a married woman leans faithful unless the seed says otherwise.
-5. Her own hygiene standard (``hygiene/profile.py``): the fussy dislike dirt.
+5. (Was: her hygiene standard. The dirt system is gone, so nobody is generated to dislike dirt any more.)
 6. A draw seeded with her plugin and form id, so two women with the same bio differ, and the same woman is the same
    in every save and every run. Nothing is ever re-rolled between conversations.
 
@@ -72,14 +72,6 @@ def _married(db, npc_id: int) -> bool:
         return True
     return db.execute("SELECT 1 FROM v_romance_bond WHERE (a_id = ? OR b_id = ?) AND stage = 'married' LIMIT 1",
                       (npc_id, npc_id)).fetchone() is not None
-
-
-def _hygiene_standard(db, npc_id: int) -> float:
-    try:
-        from livingworld.hygiene.profile import habits_for
-        return habits_for(db, npc_id).hygiene_standard
-    except Exception:
-        return 0.5
 
 
 def _pick(rng: random.Random, weights: dict[str, float], low: int, high: int) -> list[str]:
@@ -195,15 +187,14 @@ def generate(db, npc_id: int) -> Generated:
         "hard_work": t["wealth"] * 0.4 + t["family"] * 0.4, "wit": 0.5, "piety": t["modesty"] * 0.8,
         "intelligence": 0.3 + 0.8 * learned, "magic": 0.1 + 0.9 * learned, "mystery": t["reserve"] * 0.6}, 2, 3)
     src["attracted_to"] = "weighted by her traits and work, personal draw"
-    hygiene = _hygiene_standard(db, npc_id)
     v["dislikes"] = _pick(rng, {
         "crude_talk": t["modesty"], "drunkenness": t["modesty"] * 0.6 + t["law"] * 0.3, "lawbreaking": t["law"] * 0.9,
         "dishonesty": t["honest"] * 0.7 + (1 - t["trusting"]) * 0.3, "cruelty": t["warmth"],
         "cowardice": t["honor"] * 0.9, "arrogance": t["warmth"] * 0.5 + (1 - t["dominance"]) * 0.4,
-        "pushiness": t["personal_space"] * 0.8, "poor_hygiene": max(0.05, hygiene - 0.2),
+        "pushiness": t["personal_space"] * 0.8,
         "jealousy": (1 - t["temper"]) * 0.5, "recklessness": t["anxiety"] * 0.7, "greed": (1 - t["greedy"]) * 0.6},
         2, 3)
-    src["dislikes"] = "weighted by her traits and hygiene standard, personal draw"
+    src["dislikes"] = "weighted by her traits, personal draw"
     bounds: list[str] = []
     if v["privacy"] >= 65:
         bounds.append("no_public_affection")

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 PROFILE_VERSION = 1          # the settings file and export format
-GENERATOR_VERSION = 1        # bump when generate.py would give someone a different profile
+GENERATOR_VERSION = 2        # bump when generate.py would give someone a different profile (2: no poor_hygiene)
 
 MODES = ("manual", "automatic", "hybrid")
 TIERS = ("public", "personal", "private", "boundary")
@@ -49,6 +49,8 @@ DISLIKES = {
     "crude_talk": "crude talk", "pushiness": "pushiness", "cowardice": "cowardice", "poor_hygiene": "dirt and stink",
     "jealousy": "jealousy", "recklessness": "recklessness", "greed": "greed", "lawbreaking": "lawbreakers",
 }
+# Still valid in stored profiles and files, but never shown to the model: the dirt system they were about is gone.
+RETIRED = frozenset({"poor_hygiene"})
 BOUNDARIES = {
     "no_public_affection": "no kissing or touching where people can see",
     "no_unasked_touch": "nobody touches her without asking first",
