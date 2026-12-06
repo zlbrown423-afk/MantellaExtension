@@ -2013,6 +2013,23 @@ class LivingWorld:
             logger.exception("Living World: governance notices failed; carrying on")
         return out
 
+    def _governance_start_keys(self) -> dict[str, Any]:
+        """At conversation start: the player's post at court and the petitions waiting for them (LWStewardLedger)."""
+        if not self.governance or self.store is None:
+            return {}
+        try:
+            from livingworld import governance as G
+            from livingworld.governance import core as gov_core, ledger_book, post as gov_post
+            with self.store.reading() as db:
+                player = gov_core.player_id(db)
+                status = gov_post.post(db, player).status if player is not None else "none"
+                waiting = ledger_book.waiting_for_player(db) if status == "active" else 0
+            return {G.KEY_POST: status, G.KEY_POST_WAITING: int(waiting)}
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not send the court post; carrying on")
+            return {}
+
     def governance_ledger(self, request: dict[str, Any]) -> dict[str, Any]:
         """The game opened the Court Ledger (or the "Court business" power): the pages to show. Outside any conversation;
         the court's days are caught up first. Never answers with an error reply."""
@@ -2545,6 +2562,7 @@ class LivingWorld:
         keys[guard_names.KEY_ON] = bool(self.guard_names)
         keys.update(self._guard_name_keys())
         keys.update(self._diary_keys())
+        keys.update(self._governance_start_keys())
         return keys
 
     # ---- diaries (livingworld/diary) ----

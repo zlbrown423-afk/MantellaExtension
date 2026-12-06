@@ -37,6 +37,10 @@ KEY_TITLE = "mantella_lw_gov_title"             # string
 KEY_WAITING = "mantella_lw_gov_waiting"         # int: petitions waiting for the player (journal objective)
 # Sent with an NPC line in conversation
 KEY_GIVE_LEDGER = "mantella_lw_gov_give_ledger"  # bool: hand the player the Court Ledger and the power (appointed)
+# conversation start: the player's post ("none" | "active" | "suspended") and petitions waiting for them, so the
+# ledger plugin can keep the book, the power and the journal objective in step
+KEY_POST = "mantella_lw_gov_post"
+KEY_POST_WAITING = KEY_WAITING                 # int, as in the ledger reply
 
 
 def governance_enabled() -> bool:

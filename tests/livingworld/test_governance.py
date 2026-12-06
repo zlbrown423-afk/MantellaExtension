@@ -439,3 +439,19 @@ def test_ledger_request_on(tmp_path, monkeypatch):
     assert reply[comm_consts.KEY_REPLYTYPE] == G.REPLY_LEDGER
     assert reply[G.KEY_PAGES] and isinstance(reply[G.KEY_PAGES][0], str)
     assert lw.errors == 0
+
+
+def test_start_keys(tmp_path, monkeypatch):
+    from livingworld import governance as G
+    lw = _lw(tmp_path, monkeypatch)
+    assert lw._governance_start_keys() == {}          # no world open yet: nothing sent
+    off = _lw(tmp_path, monkeypatch, on=False)
+    assert off._governance_start_keys() == {}
+    lw.store = WorldStore(":memory:")
+    with lw.store.transaction() as db:
+        w = S.world(db)
+        TK.catch_up(db, START + 0.5)
+        POST.appoint(db, w["player"], START + 0.5)
+        raise_kind(db, "works")
+    keys = lw._governance_start_keys()
+    assert keys[G.KEY_POST] == "active" and keys[G.KEY_POST_WAITING] >= 1   # ours plus the fortnight's repairs
