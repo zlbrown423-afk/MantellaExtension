@@ -70,6 +70,13 @@ class GameStateManager:
             input_json = {**input_json, diary.KEY_WORLD_ID: diary.clean_world_id(world_id)} # LIVINGWORLD PATCH: keeps the '-' of a world key
         return self.__living_world.diary_read(input_json) # LIVINGWORLD PATCH
 
+    def living_world_gov_ledger(self, input_json: dict[str, Any]) -> dict[str, Any]: # LIVINGWORLD PATCH: the game opened the Court Ledger
+        from livingworld import diary, governance # LIVINGWORLD PATCH
+        world_id = input_json.get(governance.KEY_WORLD_ID) # LIVINGWORLD PATCH
+        if world_id: # LIVINGWORLD PATCH
+            input_json = {**input_json, governance.KEY_WORLD_ID: diary.clean_world_id(world_id)} # LIVINGWORLD PATCH
+        return self.__living_world.governance_ledger(input_json) # LIVINGWORLD PATCH
+
     @utils.time_it
     def start_conversation(self, input_json: dict[str, Any]) -> dict[str, Any]:
         if self.__talk: #This should only happen if game and server are out of sync due to some previous error -> close conversation and start a new one

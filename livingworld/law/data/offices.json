@@ -72,6 +72,16 @@
     "withdraw"
    ],
    "literacy": 3
+  },
+  {
+   "key": "court_clerk",
+   "title": "Clerk of the Court",
+   "powers": [
+    "petitions",
+    "spend_within_limit",
+    "refer_to_jarl"
+   ],
+   "literacy": 2
   }
  ],
  "holds": {
@@ -110,6 +120,10 @@
     },
     "prosecutor": {
      "name": "Reeve Ottar Gray-Quill",
+     "offscreen": true
+    },
+    "court_clerk": {
+     "name": "Clerk Saldis Ink-Finger",
      "offscreen": true
     }
    }
@@ -150,6 +164,10 @@
     },
     "prosecutor": {
      "name": "Reeve Hakon Wheat-Reeve",
+     "offscreen": true
+    },
+    "court_clerk": {
+     "name": "Clerk Hrolfdir Quill-Hand",
      "offscreen": true
     }
    }

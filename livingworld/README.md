@@ -1657,3 +1657,44 @@ reply.
 4. Say a place badly on purpose ("Take me to Balltime Keep"): the `[Place] Did you mean ...` line shows. Answer
    "You heard me wrong, V A L T H E I M": `[Place] Corrected: Valtheim Keep` shows, the log says `the player
    corrected 'Balltime Keep' to Valtheim Keep`, and the NPC uses the right name.
+
+## Dragonsreach governance: the Steward's Desk (G1, `livingworld/governance/`, migration 040)
+
+Audit and MVP doc: https://claude.ai/artifact/YNSq5kUpAXTqjBHXD2NsLo (approved 2026-12-06). **Off unless
+`MANTELLA_LW_GOVERNANCE=1`** (test commands off with `MANTELLA_LW_GOVERNANCE_DEBUG=0`). Migration 040 adds new tables
+only (petitions, decisions, consequences, assignments, ledger tags, weekly standing, notices); nothing existing changes.
+Rules decide every number; the only AI is the normal reply of whoever the player talks to, told what the ledger says.
+
+* **The post**: Clerk of the Court (`court_clerk` in `law/data/offices.json`; off-screen holders Hrolfdir Quill-Hand in
+  Whiterun, Saldis Ink-Finger in the Rift until the player takes it). Offered once the player has met Proventus and the
+  Jarl's regard is at least 0.2: tell Proventus "I accept the post", then say yes. He hands over the Court Ledger.
+* **The treasury** is a civic purse (`civic/ledger`): opening 6000 gold, weekly hold tax and gate tariffs in, guard
+  wages and upkeep out (`governance/data/governance.json`). Every court entry carries a `gov_ledger_tag` (category +
+  line). Transfers always balance.
+* **Petitions** reach the steward's desk from the world: a bandit or Thalmor camp near the farms, a treasury short of
+  two weeks' wages, two or more guard incidents in a week, thefts, a Plains Wardens month reckoned, the fortnight's
+  repairs; at most 4 a week, one per cause (dedupe key). Each has 2-3 options with costs and effects.
+* **Authority**: the clerk decides options up to the limit (200 gold, 400 after two commended weeks). Over the limit,
+  or money to the player's own company, only the Jarl may grant: refer it ("put petition N to the Jarl"), he rules by
+  the day's end on the treasury and his regard. A petition nobody decides lapses to the steward's default, and the
+  steward and the Jarl think less of the clerk. Every decision asks the player to confirm with a spoken yes or no.
+* **Consequences** are scheduled rows applied exactly once: regard of officials and petitioners, the townsfolk's
+  regard, news, follow-up petitions, guard assignments (Caius's men ride a patrol, success seeded by day and cause).
+* **Weekly review** (`review.py`): Proventus's and the Jarl's regard, petitions handled on time, the reserve, the
+  townsfolk, and how the Jarl's and townsfolk's regard moved that week. Bands commended / sound / doubtful / failing;
+  failing brings a warning, failing again within 21 days a suspension; the Jarl restores the clerk after 14 days
+  once his regard is back at 0.3. Proventus and Caius write weekly reports, given once when next spoken to.
+* **The clock**: court days are worked at conversation start and when the ledger is opened (at most 30 days per
+  call; after a longer absence the older days are skipped). Loading an older save branches like everything else; a
+  crash mid catch-up resumes after the last day written.
+* **The Court Ledger** (`ledger_book.py`): the game sends `mantella_lw_gov_ledger` (world id, game days, section)
+  outside any conversation; the reply lists short pages (treasury, petitions, standing, reports, news). Game side:
+  `Tools/LWStewardLedger` in Mantella-Spell.
+
+Test commands: `debug court status | appoint | petition [kind] | decide N [option] | refer N [option] | day | week |
+suspend | restore | ledger | check`. Without the game: `python -m livingworld.governance.dev scenario [name]` plays
+careful / reckless / absent / miser / no_clerk courts for 8 weeks and checks the ledger; `python -m
+livingworld.governance.dev status|check|ledger "<copy>.sqlite"` reads a database copy (read-only).
+
+In game (flag on): talk to Proventus, "I accept the post", yes; "what petitions are waiting?"; "decide petition 1,
+patch it", yes; open the Court Ledger; wait a week (`debug court week`) and talk to Proventus for his report.

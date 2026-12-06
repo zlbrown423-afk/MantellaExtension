@@ -52,6 +52,7 @@ from livingworld.territory import prompts as territory_prompts, records as terri
 from livingworld.wardens import wardens_debug_enabled, wardens_enabled
 from livingworld.wardens import debug as wardens_debug, prompts as wardens_prompts
 from livingworld.intel import intel_debug_enabled, intel_enabled
+from livingworld.governance import governance_debug_enabled, governance_enabled
 from livingworld.intel import debug as intel_debug
 from livingworld.continuity import continuity_enabled, service as continuity
 from livingworld.continuity import resume as conv_resume
@@ -303,6 +304,13 @@ class LivingWorld:
         self._intel_refreshed: int | None = None         # conv_id whose networks were caught up
         self._intel_seen: tuple | None = None            # (conv_id, player line) already read for approvals
         self._intel_reports: dict[tuple, list[str]] = {}  # (conv_id, npc_id) -> the report lines said in it
+        self.governance = enabled and governance_enabled()   # the Steward's Desk (livingworld/governance); OFF unless MANTELLA_LW_GOVERNANCE=1
+        self.governance_debug = enabled and governance_debug_enabled()
+        self._gov_refreshed: int | None = None           # conv_id whose court days were caught up
+        self._gov_seen: tuple | None = None              # (conv_id, player line) already read at the desk
+        self._gov_lines_said: set[tuple] = set()         # (conv_id, npc_id) whose court lines (and report) were given
+        self._gov_desk = None                            # this conversation's open question at the steward's desk
+        self._gov_give_ledger = False                    # the post was accepted: hand the Court Ledger over with the next line
         self.law = enabled and law_enabled()       # legal code + legal knowledge by role (livingworld/law); OFF unless MANTELLA_LW_LAW=1
         self._squad_notes: list[str] = []          # for the dialogue model with the player's next line
         self._squad_seen: tuple[int, str] | None = None   # (conversation, player line) already read for squad words
@@ -676,6 +684,12 @@ class LivingWorld:
         self._undress = undress_words.UndressPlanner() if self.undress_prompt else None
         self._cavalry = cavalry_orders.CavalryVoice() if self.cavalry_voice else None
         self._desk = side_jobs.Desk() if self.side_jobs else None
+        if self.governance:
+            from livingworld.governance import words as gov_words
+            self._gov_desk = gov_words.Desk()
+        else:
+            self._gov_desk = None
+        self._gov_give_ledger = False
         self._touch = touch_consent.Desk() if self.touch else None
         self._surrender_pending = set()   # survivors in this conversation who have not agreed to follow yet
         self._surrender_done = set()      # ...and those who have (Follow fired)
@@ -814,6 +828,14 @@ class LivingWorld:
                 result = wardens_debug.run(db, command, npc_id, context.game_days)
             if result:
                 logger.log(23, f"Living World Wardens test command: {result}")
+        if self.governance_debug and hidden:
+            from livingworld.governance import debug as governance_debug
+            with self.store.transaction() as db:
+                result = governance_debug.run(db, command, npc_id, context.game_days)
+            if result:
+                if "appoint" in command.lower() and result.endswith("active"):
+                    self._gov_give_ledger = True
+                logger.log(23, f"Living World court test command: {result}")
         if self.intel_debug and hidden:
             with self.store.transaction() as db:
                 result = intel_debug.run(db, command, npc_id, context.game_days)
@@ -937,6 +959,7 @@ class LivingWorld:
         self._refresh_territory(now)
         self._refresh_wardens(now)
         self._refresh_intel(now)
+        self._refresh_governance(now)
         self._refresh_diplomacy(now, list(present))
         self._refresh_evidence(now)
         scene = self._scene(player_id, player.name if player else "the player", list(present))
@@ -1026,6 +1049,11 @@ class LivingWorld:
             if wardens:
                 blocks.append(f"The Plains Wardens' detachments, and {character.name} (secret; see who may hear it):\n"
                               + "\n".join(f"- {line}" for line in wardens))
+            court = self._governance_lines(npc_id, character.name, player_id,
+                                           player.name if player is not None else "the player", now)
+            if court:
+                blocks.append(f"The court's business at Dragonsreach, and {character.name} (from the court's records):\n"
+                              + "\n".join(f"- {line}" for line in court))
             intel = self._intel_lines(npc_id, list(present), player_id, now)
             if intel:
                 blocks.append(f"Intelligence {character.name} holds for their network (confidential; see who may hear "
@@ -1100,6 +1128,7 @@ class LivingWorld:
         squad = squad + self._topic_notes(text, context)
         squad = squad + self._wardens_notes(text, context)
         squad = squad + self._intel_notes(text, context)
+        squad = squad + self._governance_notes(text, context)
         if not self.guard or self.conv_id is None or context is not self._context or not text:
             return squad
         scene = self._guard_scene()
@@ -1899,6 +1928,145 @@ class LivingWorld:
             logger.exception("Living World: intel words failed; carrying on")
             return []
 
+    # ---- the Steward's Desk (livingworld/governance) ----
+    def _refresh_governance(self, now: float) -> None:
+        """Once per conversation: every court day that has ended is worked (governance/tick.py)."""
+        if not self.governance or self.store is None or self._gov_refreshed == self.conv_id:
+            return
+        self._gov_refreshed = self.conv_id
+        try:
+            from livingworld.governance import tick as gov_tick
+            with self.store.transaction() as db:
+                r = gov_tick.catch_up(db, now)
+            if r.days or r.skipped:
+                logger.log(23, f"Living World governance: {len(r.days)} court day(s) worked in {r.took_ms:.0f} ms"
+                               f" ({r.petitions} petition(s), {r.decisions} decision(s), {r.consequences} consequence(s))"
+                               + (f"; skipped {r.skipped} older day(s)" if r.skipped else "")
+                               + (f"; {'; '.join(r.reviews)}" if r.reviews else ""))
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: governance catch-up failed; carrying on")
+
+    def _governance_lines(self, npc_id: int, name: str, player_id: int | None, player_name: str, now: float) -> list[str]:
+        """A court official's (or petitioner's) view of the court's business; a weekly report owed is given once."""
+        if not self.governance or self.store is None:
+            return []
+        try:
+            from livingworld.governance import prompts as gov_prompts
+            key = (self.conv_id, npc_id)
+            first = key not in self._gov_lines_said
+            self._gov_lines_said.add(key)
+            started = time.perf_counter()
+            with self.store.transaction() as db:
+                lines = gov_prompts.lines(db, npc_id, name, player_id, player_name, now, deliver_reports=first)
+            took = (time.perf_counter() - started) * 1000.0
+            if took > 20:
+                logger.log(23, f"Living World governance: prompt lines for {name} took {took:.0f} ms")
+            return lines
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: governance prompt lines failed; carrying on")
+            return []
+
+    def _governance_notes(self, text: str, context: Any) -> list[str]:
+        """The player's words at the steward's desk: petitions, the treasury, decisions after a spoken yes."""
+        if (self._gov_desk is None or self.store is None or self.conv_id is None or context is not self._context
+                or not text or not text.strip()):
+            return []
+        if debug_lines.is_debug(text) or self._gov_seen == (self.conv_id, text):
+            return []
+        self._gov_seen = (self.conv_id, text)
+        try:
+            from livingworld.governance import core as gov_core
+            now = context.game_days
+            people = [self._npc_ids.get(c.ref_id) or self._register(c, now)
+                      for c in context.npcs_in_conversation.get_all_characters() if not c.is_player_character]
+            with self.store.transaction() as db:
+                present = {}
+                for n in people:
+                    role = gov_core.role_of(db, n)
+                    if role:
+                        present[n] = role
+                notes = self._gov_desk.player_said(db, text.strip(), present, now, self.conv_id)
+            if self._gov_desk.appointed:
+                self._gov_desk.appointed = False
+                self._gov_give_ledger = True
+            for n in notes:
+                logger.log(23, f"Living World governance: {n}")
+            return notes
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: governance words failed; carrying on")
+            return []
+
+    def _governance_hints(self) -> list[str]:
+        """The desk's question for the player and, at most two at a time, news from court not yet shown."""
+        out = self._gov_desk.take_notices() if self._gov_desk is not None else []
+        if not self.governance or self.store is None or self._context is None:
+            return out
+        try:
+            from livingworld.governance import core as gov_core
+            with self.store.transaction() as db:
+                out += gov_core.take_notices(db, self._context.game_days, limit=2)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: governance notices failed; carrying on")
+        return out
+
+    def _governance_start_keys(self) -> dict[str, Any]:
+        """At conversation start: the player's post at court and the petitions waiting for them (LWStewardLedger)."""
+        if not self.governance or self.store is None:
+            return {}
+        try:
+            from livingworld import governance as G
+            from livingworld.governance import core as gov_core, ledger_book, post as gov_post
+            with self.store.reading() as db:
+                player = gov_core.player_id(db)
+                status = gov_post.post(db, player).status if player is not None else "none"
+                waiting = ledger_book.waiting_for_player(db) if status == "active" else 0
+            return {G.KEY_POST: status, G.KEY_POST_WAITING: int(waiting)}
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not send the court post; carrying on")
+            return {}
+
+    def governance_ledger(self, request: dict[str, Any]) -> dict[str, Any]:
+        """The game opened the Court Ledger (or the "Court business" power): the pages to show. Outside any conversation;
+        the court's days are caught up first. Never answers with an error reply."""
+        from livingworld import governance as G
+        reply: dict[str, Any] = {comm_consts.KEY_REPLYTYPE: G.REPLY_LEDGER, G.KEY_PAGES: [], G.KEY_TITLE: "Court Ledger",
+                                 G.KEY_WAITING: 0}
+        if not self.governance:
+            reply[G.KEY_PAGES] = ["The ledger's pages are blank."]
+            return reply
+        try:
+            from livingworld.governance import ledger_book, tick as gov_tick
+            world_id = self.world_for_name(str(request.get(G.KEY_WORLD_ID) or ""))
+            store = self._store_for(world_id) if world_id else self.store
+            if store is None:
+                reply[G.KEY_PAGES] = ["The ink has run; the ledger cannot be read."]
+                return reply
+            now = request.get(G.KEY_GAME_DAYS)
+            if now is None:
+                now = store.scalar("SELECT MAX(game_time) FROM utterance") or 0.0
+            now = float(now)
+            section = str(request.get(G.KEY_SECTION) or "all").lower()
+            if section not in ledger_book.SECTIONS:
+                section = "all"
+            started = time.perf_counter()
+            with store.transaction() as db:
+                r = gov_tick.catch_up(db, now)
+                reply[G.KEY_PAGES] = ledger_book.pages(db, now, section) or ["Nothing has been entered yet."]
+                reply[G.KEY_WAITING] = ledger_book.waiting_for_player(db)
+            logger.log(23, f"Living World governance: ledger read ({section}), {len(r.days)} day(s) worked, "
+                           f"{(time.perf_counter() - started) * 1000.0:.0f} ms")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not open the Court Ledger; carrying on")
+            if not reply[G.KEY_PAGES]:
+                reply[G.KEY_PAGES] = ["The ink has run; the ledger cannot be read."]
+        return reply
+
     def _companion_lines(self, character: Any, npc_id: int, squad_lines: list[str], player_id: int | None,
                          player_name: str) -> list[str]:
         """Following the player is a settled state, not news (memory/routine.py), and what they agreed to do with the
@@ -2263,6 +2431,13 @@ class LivingWorld:
             orders = self._desk.take_orders()
             if orders:
                 keys[side_jobs.KEY_JOB_DO] = orders
+        if self._gov_desk is not None:
+            self._hints_to_send += self._governance_hints()   # "Decide petition 3: ... ? Say yes or no." / news at court
+        if self._gov_give_ledger:
+            from livingworld.governance import KEY_GIVE_LEDGER
+            keys[KEY_GIVE_LEDGER] = True
+            self._gov_give_ledger = False
+            logger.log(23, "Living World governance: the steward hands the player the Court Ledger")
         if self._hints_to_send:
             keys[KEY_HINTS] = self._hints_to_send
             self._hints_to_send = []
@@ -2387,6 +2562,7 @@ class LivingWorld:
         keys[guard_names.KEY_ON] = bool(self.guard_names)
         keys.update(self._guard_name_keys())
         keys.update(self._diary_keys())
+        keys.update(self._governance_start_keys())
         return keys
 
     # ---- diaries (livingworld/diary) ----

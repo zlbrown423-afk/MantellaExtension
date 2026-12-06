@@ -1,0 +1,813 @@
+{
+  "_about": "Hand-edited rules for the Steward's Desk (governance G1). Money is gold on the paper ledger of the hold's court (civic ledger), never the player's inventory. Treasury lines run once a game week. Each petition kind says which fact raises it, who asks, how long it waits, which option the steward takes if it lapses, and the options with their cost (gold out of the court's purse; negative = gold in) and effects. Effects only name rules the engine applies: regard (an official's or the petitioner's feelings towards the player), public (Whiterun's townsfolk), news, followup (a later petition), assign (someone sent to see to it). Tuning values, not lore: change freely.",
+  "hold": "Whiterun",
+  "court": "whiterun_court",
+  "community": "whiterun",
+  "treasury": {
+    "opening": 6000,
+    "week_days": 7,
+    "income": [
+      {
+        "line": "hold_tax",
+        "category": "tax",
+        "kind": "tribute",
+        "amount": 700,
+        "words": "the hold's taxes"
+      },
+      {
+        "line": "gate_tariffs",
+        "category": "tariff",
+        "kind": "fee",
+        "amount": 250,
+        "words": "tariffs at the city gate"
+      }
+    ],
+    "expense": [
+      {
+        "line": "guard_wages",
+        "category": "wages",
+        "kind": "wage",
+        "amount": 600,
+        "words": "the guard's wages"
+      },
+      {
+        "line": "keep_upkeep",
+        "category": "works",
+        "kind": "upkeep",
+        "amount": 250,
+        "words": "Dragonsreach's upkeep"
+      }
+    ]
+  },
+  "authority": {
+    "base_limit": 200,
+    "raised_limit": 400,
+    "offer_regard": 0.2,
+    "restore_regard": 0.3,
+    "weights": {
+      "proventus": 0.25,
+      "jarl": 0.2,
+      "on_time": 0.25,
+      "treasury": 0.1,
+      "public": 0.2,
+      "trend": 0.15
+    },
+    "bands": {
+      "commended": 0.2,
+      "sound": 0.0,
+      "doubtful": -0.1
+    },
+    "warning_days": 21,
+    "suspend_min_days": 14,
+    "petitions_per_week": 4
+  },
+  "officials": {
+    "steward": {
+      "key": "proventus",
+      "name": "Proventus Avenicci",
+      "plugin": "Skyrim.esm",
+      "base_id": "0x00013BBA"
+    },
+    "jarl": {
+      "key": "balgruuf",
+      "name": "Balgruuf the Greater",
+      "plugin": "Skyrim.esm",
+      "base_id": "0x00013BBD"
+    },
+    "commander": {
+      "key": "caius",
+      "name": "Commander Caius",
+      "plugin": "Skyrim.esm",
+      "base_id": "0x00038257"
+    },
+    "housecarl": {
+      "key": "irileth",
+      "name": "Irileth",
+      "plugin": "Skyrim.esm",
+      "base_id": "0x00013BB8"
+    }
+  },
+  "works": [
+    "the Wind District well, whose winch has seized",
+    "the railings around the Gildergreen",
+    "the hinges of the main city gate",
+    "the roof of the Hall of the Dead",
+    "the cobbles of the market square",
+    "the stair from the Plains District to the Wind District"
+  ],
+  "petitions": {
+    "farm_relief": {
+      "petitioner": "the farmers near {place}",
+      "subject": "the farmers near {place} ask for help: {holder} hold the camp and the farms there are being bled dry",
+      "wait_days": 4,
+      "default": "refuse",
+      "options": [
+        {
+          "key": "grant",
+          "words": [
+            "grant",
+            "approve",
+            "grain",
+            "relief",
+            "help them",
+            "give",
+            "send aid"
+          ],
+          "cost": 300,
+          "label": "send 300 gold of seed grain and food to the farms near {place}",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "petitioner",
+              "deltas": {
+                "affinity": 0.05,
+                "trust": 0.04
+              }
+            },
+            {
+              "type": "public",
+              "deltas": {
+                "affinity": 0.02,
+                "respect": 0.01
+              }
+            },
+            {
+              "type": "regard",
+              "who": "steward",
+              "deltas": {
+                "trust": -0.01
+              }
+            },
+            {
+              "type": "news",
+              "text": "the court sent grain to the farms near {place}"
+            }
+          ]
+        },
+        {
+          "key": "patrol",
+          "words": [
+            "patrol",
+            "guards",
+            "soldiers",
+            "caius",
+            "watch"
+          ],
+          "cost": 120,
+          "label": "pay 120 gold for Commander Caius to send a patrol to the farms near {place}",
+          "effects": [
+            {
+              "type": "assign",
+              "agent": "commander",
+              "duty": "patrol",
+              "days": 3,
+              "summary": "ride a patrol out to the farms near {place}",
+              "on_done": [
+                {
+                  "type": "regard",
+                  "who": "petitioner",
+                  "deltas": {
+                    "trust": 0.04,
+                    "respect": 0.03
+                  }
+                },
+                {
+                  "type": "public",
+                  "deltas": {
+                    "respect": 0.02
+                  }
+                },
+                {
+                  "type": "news",
+                  "text": "a guard patrol rode out to the farms near {place}"
+                }
+              ],
+              "on_failed": [
+                {
+                  "type": "news",
+                  "text": "the patrol to the farms near {place} turned back"
+                },
+                {
+                  "type": "followup",
+                  "kind": "farm_relief",
+                  "after_days": 3
+                }
+              ]
+            },
+            {
+              "type": "regard",
+              "who": "commander",
+              "deltas": {
+                "respect": 0.01
+              }
+            }
+          ]
+        },
+        {
+          "key": "refuse",
+          "words": [
+            "refuse",
+            "deny",
+            "decline",
+            "reject",
+            "no aid",
+            "nothing"
+          ],
+          "cost": 0,
+          "label": "refuse the farmers near {place}",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "jarl",
+              "deltas": {
+                "respect": -0.02
+              }
+            },
+            {
+              "type": "regard",
+              "who": "petitioner",
+              "deltas": {
+                "affinity": -0.05,
+                "trust": -0.04
+              }
+            },
+            {
+              "type": "public",
+              "deltas": {
+                "affinity": -0.02
+              }
+            },
+            {
+              "type": "regard",
+              "who": "steward",
+              "deltas": {
+                "respect": 0.01
+              }
+            },
+            {
+              "type": "news",
+              "text": "the court turned away the farmers near {place}"
+            },
+            {
+              "type": "followup",
+              "kind": "unrest",
+              "after_days": 5,
+              "chance": 0.6
+            }
+          ]
+        }
+      ]
+    },
+    "unrest": {
+      "petitioner": "angry farmers at the city gate",
+      "subject": "farmers who were turned away have come to the gate, demanding the Jarl hear them",
+      "wait_days": 3,
+      "default": "disperse",
+      "options": [
+        {
+          "key": "hear",
+          "words": [
+            "hear",
+            "listen",
+            "grant",
+            "approve",
+            "relief",
+            "compensate",
+            "pay"
+          ],
+          "cost": 400,
+          "label": "hear them out and pay 400 gold in relief",
+          "effects": [
+            {
+              "type": "public",
+              "deltas": {
+                "affinity": 0.03,
+                "trust": 0.02
+              }
+            },
+            {
+              "type": "regard",
+              "who": "jarl",
+              "deltas": {
+                "respect": 0.02
+              }
+            },
+            {
+              "type": "regard",
+              "who": "steward",
+              "deltas": {
+                "trust": -0.02
+              }
+            },
+            {
+              "type": "news",
+              "text": "the farmers at the gate were heard and given relief"
+            }
+          ]
+        },
+        {
+          "key": "disperse",
+          "words": [
+            "disperse",
+            "send them away",
+            "guards",
+            "refuse",
+            "deny",
+            "clear"
+          ],
+          "cost": 0,
+          "label": "have the guard send them home",
+          "effects": [
+            {
+              "type": "public",
+              "deltas": {
+                "affinity": -0.04,
+                "trust": -0.03
+              }
+            },
+            {
+              "type": "regard",
+              "who": "jarl",
+              "deltas": {
+                "respect": -0.02
+              }
+            },
+            {
+              "type": "news",
+              "text": "the guard sent the farmers at the gate home empty-handed"
+            }
+          ]
+        }
+      ]
+    },
+    "more_guards": {
+      "petitioner": "the townsfolk of the Plains District",
+      "subject": "the Plains District asks for more guards after {count} incidents this week",
+      "wait_days": 4,
+      "default": "refuse",
+      "options": [
+        {
+          "key": "grant",
+          "words": [
+            "grant",
+            "approve",
+            "extra watch",
+            "more guards",
+            "pay",
+            "hire"
+          ],
+          "cost": 180,
+          "label": "pay 180 gold for an extra night watch in the Plains District",
+          "effects": [
+            {
+              "type": "assign",
+              "agent": "commander",
+              "duty": "extra_watch",
+              "days": 2,
+              "summary": "post an extra night watch in the Plains District",
+              "on_done": [
+                {
+                  "type": "public",
+                  "deltas": {
+                    "trust": 0.03,
+                    "respect": 0.01
+                  }
+                },
+                {
+                  "type": "news",
+                  "text": "an extra night watch now walks the Plains District"
+                }
+              ],
+              "on_failed": [
+                {
+                  "type": "news",
+                  "text": "the extra watch in the Plains District never mustered"
+                }
+              ]
+            },
+            {
+              "type": "regard",
+              "who": "commander",
+              "deltas": {
+                "respect": 0.02
+              }
+            }
+          ]
+        },
+        {
+          "key": "move",
+          "words": [
+            "move",
+            "shift",
+            "patrol",
+            "reassign",
+            "from the wind district"
+          ],
+          "cost": 0,
+          "label": "move a patrol from the Wind District to the Plains District at no cost",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "commander",
+              "deltas": {
+                "respect": -0.01
+              }
+            },
+            {
+              "type": "public",
+              "deltas": {
+                "trust": 0.01
+              }
+            },
+            {
+              "type": "news",
+              "text": "a patrol was moved from the Wind District to the Plains District"
+            }
+          ]
+        },
+        {
+          "key": "refuse",
+          "words": [
+            "refuse",
+            "deny",
+            "decline",
+            "reject"
+          ],
+          "cost": 0,
+          "label": "refuse: the guard stays as it is",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "jarl",
+              "deltas": {
+                "respect": -0.02
+              }
+            },
+            {
+              "type": "public",
+              "deltas": {
+                "trust": -0.02
+              }
+            },
+            {
+              "type": "news",
+              "text": "the court refused the Plains District more guards"
+            }
+          ]
+        }
+      ]
+    },
+    "merchant_complaint": {
+      "petitioner": "{owner}",
+      "subject": "{owner} complains of theft in the city ({count} this week) and asks the court to make it good",
+      "wait_days": 3,
+      "default": "refuse",
+      "options": [
+        {
+          "key": "compensate",
+          "words": [
+            "compensate",
+            "pay",
+            "repay",
+            "make it good",
+            "grant",
+            "approve"
+          ],
+          "cost": 100,
+          "label": "pay {owner} 100 gold from the treasury for the losses",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "petitioner",
+              "deltas": {
+                "affinity": 0.04,
+                "trust": 0.03
+              }
+            },
+            {
+              "type": "regard",
+              "who": "steward",
+              "deltas": {
+                "trust": -0.01
+              }
+            },
+            {
+              "type": "news",
+              "text": "the court paid {owner} for losses to thieves"
+            }
+          ]
+        },
+        {
+          "key": "watch",
+          "words": [
+            "watch",
+            "guard",
+            "guards",
+            "market",
+            "investigate"
+          ],
+          "cost": 60,
+          "label": "pay 60 gold for a guard on the market for a week",
+          "effects": [
+            {
+              "type": "assign",
+              "agent": "commander",
+              "duty": "market_watch",
+              "days": 2,
+              "summary": "put a guard on the market for a week",
+              "on_done": [
+                {
+                  "type": "regard",
+                  "who": "petitioner",
+                  "deltas": {
+                    "trust": 0.03
+                  }
+                },
+                {
+                  "type": "news",
+                  "text": "a guard now watches the market stalls"
+                }
+              ],
+              "on_failed": [
+                {
+                  "type": "news",
+                  "text": "nobody was spared to watch the market"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "refuse",
+          "words": [
+            "refuse",
+            "deny",
+            "decline",
+            "reject"
+          ],
+          "cost": 0,
+          "label": "refuse: losses to thieves are the merchant's own",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "petitioner",
+              "deltas": {
+                "affinity": -0.04
+              }
+            },
+            {
+              "type": "news",
+              "text": "the court refused to pay {owner} for stolen goods"
+            }
+          ]
+        }
+      ]
+    },
+    "works": {
+      "petitioner": "the city's masons",
+      "subject": "the masons report that {work} needs repair",
+      "wait_days": 7,
+      "default": "delay",
+      "options": [
+        {
+          "key": "fund",
+          "words": [
+            "fund",
+            "repair",
+            "pay",
+            "grant",
+            "approve",
+            "fix"
+          ],
+          "cost": 250,
+          "label": "fund the repair of {work} for 250 gold",
+          "effects": [
+            {
+              "type": "public",
+              "deltas": {
+                "respect": 0.02
+              }
+            },
+            {
+              "type": "regard",
+              "who": "jarl",
+              "deltas": {
+                "respect": 0.01
+              }
+            },
+            {
+              "type": "news",
+              "text": "masons are at work on {work}"
+            }
+          ]
+        },
+        {
+          "key": "half",
+          "words": [
+            "half",
+            "patch",
+            "cheap",
+            "partly"
+          ],
+          "cost": 120,
+          "label": "pay 120 gold for a patch on {work}",
+          "effects": [
+            {
+              "type": "news",
+              "text": "{work} was patched, not repaired"
+            },
+            {
+              "type": "followup",
+              "kind": "works",
+              "after_days": 14,
+              "chance": 0.5,
+              "same_work": true
+            }
+          ]
+        },
+        {
+          "key": "delay",
+          "words": [
+            "delay",
+            "wait",
+            "later",
+            "postpone",
+            "refuse",
+            "deny",
+            "not now"
+          ],
+          "cost": 0,
+          "label": "put it off",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "steward",
+              "deltas": {
+                "respect": 0.01
+              }
+            },
+            {
+              "type": "regard",
+              "who": "jarl",
+              "deltas": {
+                "respect": -0.015
+              }
+            },
+            {
+              "type": "public",
+              "deltas": {
+                "respect": -0.015
+              }
+            },
+            {
+              "type": "followup",
+              "kind": "works",
+              "after_days": 10,
+              "chance": 0.7,
+              "same_work": true
+            }
+          ]
+        }
+      ]
+    },
+    "wage_dispute": {
+      "petitioner": "the guard's sergeants",
+      "subject": "the sergeants warn that the treasury holds only {balance} gold, too little for the guard's wages",
+      "wait_days": 3,
+      "default": "delay",
+      "options": [
+        {
+          "key": "levy",
+          "words": [
+            "levy",
+            "tax",
+            "raise",
+            "tariff",
+            "collect"
+          ],
+          "cost": -500,
+          "label": "raise an emergency levy of 500 gold from the hold's traders",
+          "effects": [
+            {
+              "type": "public",
+              "deltas": {
+                "affinity": -0.04,
+                "trust": -0.02
+              }
+            },
+            {
+              "type": "regard",
+              "who": "steward",
+              "deltas": {
+                "respect": 0.02
+              }
+            },
+            {
+              "type": "regard",
+              "who": "commander",
+              "deltas": {
+                "trust": 0.02
+              }
+            },
+            {
+              "type": "news",
+              "text": "the court raised an emergency levy to pay the guard"
+            }
+          ]
+        },
+        {
+          "key": "delay",
+          "words": [
+            "delay",
+            "wait",
+            "later",
+            "postpone",
+            "refuse",
+            "deny"
+          ],
+          "cost": 0,
+          "label": "make the guard wait for its pay",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "commander",
+              "deltas": {
+                "trust": -0.04,
+                "respect": -0.02
+              }
+            },
+            {
+              "type": "news",
+              "text": "the guard's pay was held back"
+            }
+          ]
+        }
+      ]
+    },
+    "wardens_expense": {
+      "petitioner": "the Plains Wardens' quartermaster",
+      "subject": "the Plains Wardens ask for 300 gold for remounts and tack after their month's service",
+      "wait_days": 5,
+      "default": "refuse",
+      "options": [
+        {
+          "key": "grant",
+          "words": [
+            "grant",
+            "approve",
+            "pay",
+            "fund",
+            "remounts"
+          ],
+          "cost": 300,
+          "label": "pay the Plains Wardens 300 gold for remounts and tack",
+          "to_purse": "inst:plains_wardens",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "housecarl",
+              "deltas": {
+                "trust": -0.02
+              }
+            },
+            {
+              "type": "regard",
+              "who": "steward",
+              "deltas": {
+                "trust": -0.01
+              }
+            },
+            {
+              "type": "news",
+              "text": "the court paid the Plains Wardens for remounts"
+            }
+          ]
+        },
+        {
+          "key": "refuse",
+          "words": [
+            "refuse",
+            "deny",
+            "decline",
+            "reject"
+          ],
+          "cost": 0,
+          "label": "refuse: the charter's stipend must do",
+          "effects": [
+            {
+              "type": "regard",
+              "who": "housecarl",
+              "deltas": {
+                "respect": 0.02
+              }
+            },
+            {
+              "type": "news",
+              "text": "the court refused the Plains Wardens' request for remounts"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
