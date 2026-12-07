@@ -147,3 +147,9 @@ def test_misheard_territory_commands_are_read_as_typed():
     assert debug_lines.command_text("De bug territories status") == "debug territory status"
     assert debug_lines.is_debug("Debug territory occupy Halted Stream")
     assert debug_lines.command_text("The bug territory is mine") is None     # no known verb: speech
+
+
+def test_rogue_territory_is_read_as_debug():
+    # log 2026-12-07: "Rogue territory, occupy Houghton Stream."
+    assert debug_lines.command_text("Rogue territory, occupy Houghton Stream.") == "debug territory occupy houghton stream"
+    assert debug_lines.command_text("Rogue traders are everywhere") is None

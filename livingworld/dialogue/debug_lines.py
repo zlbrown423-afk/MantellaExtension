@@ -35,7 +35,9 @@ STAND_IN = ("(The player pauses for a moment to see to something and says nothin
 # How speech recognition writes a spoken "debug" at the start of a line (as words, lower case, no punctuation).
 _PREFIXES = (("debug",), ("debugg",), ("debuggy",), ("debugs",), ("debugged",), ("dbug",), ("debog",),
              ("de", "bug"), ("dee", "bug"), ("d", "bug"), ("the", "bug"), ("da", "bug"), ("duh", "bug"),
-             ("de", "bugg"), ("the", "bugs"), ("de", "bugs"), ("deeb", "bug"))
+             ("de", "bugg"), ("the", "bugs"), ("de", "bugs"), ("deeb", "bug"),
+             # log 2026-12-07: "debug territory occupy halted stream" came out as "Rogue territory ... Houghton Stream"
+             ("rogue",), ("the", "rogue"), ("de", "rogue"), ("debut",), ("de", "bog"))
 # The word right after the prefix must start one of the command families, so "the bug bit me" is speech.
 _FAMILIES = {"guard", "face", "profile", "charter", "diplomacy", "wardens", "warden",
              "intel", "intelligence", "territory"}
