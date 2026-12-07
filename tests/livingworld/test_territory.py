@@ -261,7 +261,8 @@ def test_sighted_is_news_only(store):
         assert S.known(db, scout)[0]["owner"] == "thalmor"
 
 
-def test_debug_commands(store):
+def test_debug_commands(store, monkeypatch):
+    monkeypatch.setenv(TD.GAME_ENV, "0")      # the mirror-only test path (no game plugin)
     with store.transaction() as db:
         hod = npc(db, "Hod", "0000D001")
         assert TD.parse("debug territory occupy halted stream camp") == ("occupy", "halted_stream_camp")
@@ -281,3 +282,88 @@ def test_prompt_without_knowledge_is_empty(store):
     with store.transaction() as db:
         n = npc(db, "Hulda", "0000D002")
         assert P.lines(db, n, "Hulda", 5.0) == []
+
+
+# ---- "debug territory ..." spoken in game (user 2026-12-07: VR console has no cqf) ----
+
+def test_game_orders_follow_the_plugin_site_order():
+    # LWTerritory_Quest.Setup() Fill(0..7): the index sent to the game must name the same camp
+    assert [s.key for s in all_sites()] == ["halted_stream_camp", "silent_moons_camp", "white_river_watch",
+                                           "redorans_retreat", "valtheim_keep", "swindlers_den", "rannveigs_fast",
+                                           "graywinter_watch"]
+    assert TD.game_order("debug territory occupy halted stream") == "occupy|0"
+    assert TD.game_order("Debug territory occupy Halted Stream Camp.") == "occupy|0"
+    assert TD.game_order("debug territory occupy valtheim") == "occupy|4"
+    assert TD.game_order("debug territory occupy gray winter watch") == "occupy|7"
+    assert TD.game_order("debug territory occupy Redoran's Retreat") == "occupy|3"
+    assert TD.game_order("debug territory occupy") == "occupy|-1"
+    assert TD.game_order("debug territory status") == "status|-1"
+    assert TD.game_order("debug territory") == "status|-1"
+    assert TD.game_order("debug territory reset") == "reset|-1"
+    assert TD.game_order("debug territory clear white river watch") == "clear|2"
+    assert TD.game_order("debug territory establish silent moons") is None   # the power does it in game
+    assert TD.game_order("debug territories occupied halted stream") == "occupy|0"
+    assert TD.game_order("debug territory tell halted stream") is None      # mirror only
+    assert TD.game_order("debug territory reinforce halted stream") is None
+    assert TD.game_order("debug guard watch") is None
+    assert TD.game_order("hello") is None
+
+
+def test_game_orders_switched_off(monkeypatch):
+    monkeypatch.setenv(TD.GAME_ENV, "0")
+    assert TD.game_order("debug territory occupy halted stream") is None
+
+
+def test_with_the_game_the_mirror_waits_for_its_report(store):
+    with store.transaction() as db:
+        hod = npc(db, "Hod", "0000D001")
+        out = TD.run(db, "debug territory occupy halted stream", hod, 30.0)
+        assert "asked the game" in out and "Halted Stream Camp" in out
+        assert S.state_of(db, "halted_stream_camp").owner != "thalmor"    # the game's own report sets it
+        assert "camp the player is at" in TD.run(db, "debug territory occupy", hod, 30.0)
+        assert "game shows" in TD.run(db, "debug territory status", hod, 30.0)
+
+
+def test_reset_puts_the_mirror_back_to_bandits(store, monkeypatch):
+    with store.transaction() as db:
+        hod = npc(db, "Hod", "0000D001")
+        monkeypatch.setenv(TD.GAME_ENV, "0")
+        TD.run(db, "debug territory occupy halted stream camp", hod, 30.0)
+        assert S.state_of(db, "halted_stream_camp").owner == "thalmor"
+        monkeypatch.delenv(TD.GAME_ENV)
+        out = TD.run(db, "debug territory reset", hod, 31.0)
+        assert "asked the game" in out and "1 site" in out
+        assert S.state_of(db, "halted_stream_camp").owner == "bandit"
+
+
+def test_spoken_command_reaches_the_game_with_the_next_line(tmp_path, monkeypatch):
+    from livingworld.memory import jobs
+    from livingworld.harness import actors
+    from livingworld.harness.scripted_llm import ScriptedLLM
+    from livingworld.harness.session import HeadlessSession
+    from livingworld.integration import ENV_VAR, LivingWorld
+    monkeypatch.setenv(ENV_VAR, "1")
+    monkeypatch.setenv("MANTELLA_LW_TERRITORY", "1")
+    monkeypatch.setattr(LivingWorld, "start_workers", False)
+    monkeypatch.setattr(jobs, "BACKOFF_SECONDS", (0, 0, 0, 0, 0))
+    llm = ScriptedLLM(replies=["Hm."])
+    sent: list[dict] = []
+    with HeadlessSession(str(tmp_path), llm) as s:
+        post = s.post
+        def keep(request):
+            reply = post(request)
+            sent.append(reply)
+            return reply
+        s.post = keep
+        s.start([actors.player("Torvar"), actors.actor("Hod", 0x0001347B, 0x0001347C, 0, "Nord", "MaleEvenToned")],
+                location="Riverwood", game_days=3.4)
+        s.continue_until_player_turn()
+        sent.clear()
+        s.say("The bug territory occupy halted stream.")
+        s.end(game_days=3.41)
+        LivingWorld.latest.wait_for_jobs()
+    talks = [r.get("mantella_npc_talk") or {} for r in sent]
+    orders = [t.get(TD.KEY_DO) or r.get(TD.KEY_DO) for r, t in zip(sent, talks)]
+    assert ["occupy|0"] in orders
+    seen = " ".join(str(m.get("content")) for c in llm.calls for m in c.messages)
+    assert "territory" not in seen.lower()          # the NPC never hears the command

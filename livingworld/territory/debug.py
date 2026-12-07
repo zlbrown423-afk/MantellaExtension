@@ -6,20 +6,54 @@
     debug territory clear [site]    the player drives the holder out (starts the reclamation cooldown)
     debug territory establish [s]   the Plains Wardens raise their standard there
     debug territory tell [site]     the person you are talking to hears of it as a rumour
+    debug territory reset           every camp back to the bandits (in the game and in the mirror)
 
-Everything is written with ``source = 'admin'`` on the save timeline, so an older save undoes it. No soldier is
-spawned: this only feeds the mirror, to test what people know and say. The game plugin has its own debug powers.
+The GAME carries out status, occupy, clear and reset (user 2026-12-07: Skyrim VR's console has no
+``cqf``, so this is the way in). :func:`game_order` turns the line into an order like ``occupy|0`` that goes to the
+game with the next NPC line (key ``mantella_lw_territory_do``; LWTerritory.esp 0.4.0+ listens for the mod event
+``LivingWorld_TerritoryDo``). The game then reports the change back like any other, so occupy and clear write
+nothing to the mirror here. Establish stays mirror-only (the power "Raise the Standard" does it in game). No site
+named = the camp the player stands in, else Halted Stream Camp for occupy (the game picks).
+
+Off with ``MANTELLA_LW_TERRITORY_DEBUG_GAME=0``: the old mirror-only test (written with ``source = 'admin'`` on
+the save timeline, no soldier spawned), to test what people know and say without the plugin.
 """
 from __future__ import annotations
 
+import os
 import re
 
 from livingworld.territory import store as S
 from livingworld.territory.sites import all_sites, by_key
 
-COMMANDS = ("status", "occupy", "reinforce", "clear", "establish", "tell")
-_LINE = re.compile(r"^\W*debug\s+territory\b\s*(\w+)?\s*(.*)$", re.I)
+COMMANDS = ("status", "occupy", "reinforce", "clear", "establish", "tell", "reset")
+GAME_VERBS = ("status", "occupy", "clear", "reset")   # carried out by LWTerritory.esp (establish: use the power)
+GAME_ENV = "MANTELLA_LW_TERRITORY_DEBUG_GAME"
+KEY_DO = "mantella_lw_territory_do"     # sent with an NPC line: ["occupy|0", ...] (verb|site index, -1 = here)
+_LINE = re.compile(r"^\W*debug\s+territor(?:y|ies)\b\s*(\w+)?\s*(.*)$", re.I)
+_ALIASES = {"occupied": "occupy", "occupies": "occupy", "take": "occupy", "status": "status", "statuses": "status",
+            "stats": "status", "resets": "reset", "reset": "reset", "cleared": "clear", "clears": "clear"}
 COOLDOWN_DAYS = 14.0
+
+
+def game_enabled() -> bool:
+    return os.environ.get(GAME_ENV, "").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _site_in(rest: str):
+    """The site named in ``rest``: its key ("halted stream camp") or the first word of its name ("halted",
+    "graywinter", also written "gray winter"), so speech that drops "camp" or "keep" still finds it."""
+    if not rest:
+        return None
+    squashed = rest.replace(" ", "")
+    for s in all_sites():
+        if s.key.replace("_", " ") in rest or s.name.lower().replace("'", "") in rest:
+            return s
+    for s in all_sites():
+        first = re.sub(r"[^a-z]", "", s.name.lower().split()[0])
+        if first and first in squashed:
+            return s
+    return None
 
 
 def parse(text: str | None) -> tuple[str, str | None] | None:
@@ -27,11 +61,40 @@ def parse(text: str | None) -> tuple[str, str | None] | None:
     if not m:
         return None
     verb = (m.group(1) or "status").lower()
+    verb = _ALIASES.get(verb, verb)
     if verb not in COMMANDS:
         return None
     rest = re.sub(r"[^a-z ]", "", (m.group(2) or "").lower().replace("'", "")).strip()
-    site = next((s for s in all_sites() if rest and (s.key.replace("_", " ") in rest or s.name.lower().replace("'", "") in rest)), None)
+    site = _site_in(rest)
     return verb, site.key if site else None
+
+
+def game_order(text: str | None) -> str | None:
+    """The order for the game plugin ("occupy|0"), or None when the line is not one the game carries out."""
+    parsed = parse(text)
+    if parsed is None or not game_enabled():
+        return None
+    verb, key = parsed
+    if verb not in GAME_VERBS:
+        return None
+    keys = [s.key for s in all_sites()]
+    return f"{verb}|{keys.index(key) if key in keys else -1}"
+
+
+def _reset_mirror(db, now: float) -> str:
+    """Every site the mirror has as held or cleared goes back to the bandits (the game's reset reports nothing)."""
+    from livingworld.territory import ingest as I, records as R
+    st = S.states(db)
+    n = 0
+    for s in all_sites():
+        cur = st.get(s.key)
+        if cur is None or cur.owner == "bandit":
+            continue
+        rec = R.TerritoryRecord(key=f"debug-reset-{s.key}-{now:.3f}", via="withdrawn", game_time=now, site=s.key)
+        rec.owner, rec.prev, rec.strength = "bandit", cur.owner, 0
+        I._site(db, [], rec, source="admin")
+        n += 1
+    return f"{n} site(s) back to the bandits in the mirror"
 
 
 def _default_site(db, verb: str) -> str:
@@ -57,7 +120,12 @@ def run(db, text: str | None, npc_id: int | None, now: float) -> str | None:
             x = st.get(s.key)
             parts.append(f"{s.name}: {x.owner if x else 'unoccupied'}" + (f" ({x.strength})" if x and x.strength else "")
                          + (f", cooldown to {x.cooldown_gt:.1f}" if x and x.cooldown_gt and x.cooldown_gt > now else ""))
-        return "; ".join(parts)
+        return "; ".join(parts) + ("; the game shows its own list" if game_enabled() else "")
+    if verb == "reset":
+        return ("asked the game to reset every camp; " if game_enabled() else "") + _reset_mirror(db, now)
+    if verb in GAME_VERBS and game_enabled():
+        where = by_key(key).name if key else "the camp the player is at (else Halted Stream Camp)"
+        return f"asked the game to {verb} {where}; the game reports the change back"
     key = key or _default_site(db, verb)
     site, cur = by_key(key), S.state_of(db, key)
     from livingworld.territory import ingest as I, records as R

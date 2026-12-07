@@ -304,6 +304,7 @@ class LivingWorld:
         self.company_debug = enabled and company_debug_enabled()
         self._company_seen: tuple | None = None          # (conv_id, player line) already read for company words
         self._company_do: list[str] = []                 # what the player's words asked the company plugin to do
+        self._territory_do: list[str] = []               # "debug territory occupy ..." orders for LWTerritory.esp
         self.intel = enabled and intel_enabled()   # information exchange (livingworld/intel); OFF unless MANTELLA_LW_INTEL=1
         self.intel_debug = enabled and intel_debug_enabled()
         self._intel_refreshed: int | None = None         # conv_id whose networks were caught up
@@ -668,6 +669,7 @@ class LivingWorld:
         self._moods_shown = {}
         self._moods_to_send = {}
         self._face_to_send = None
+        self._territory_do = []
         self._guard_sent = set()
         self._guard_names_sent = {}
         self._identity_notes = []
@@ -834,6 +836,9 @@ class LivingWorld:
                 result = territory_debug.run(db, command, npc_id, context.game_days)
             if result:
                 logger.log(23, f"Living World territory test command: {result}")
+            order = territory_debug.game_order(command)
+            if order:
+                self._territory_do.append(order)
         if self.wardens_debug and hidden:
             with self.store.transaction() as db:
                 result = wardens_debug.run(db, command, npc_id, context.game_days)
@@ -2503,6 +2508,10 @@ class LivingWorld:
             keys[KEY_DO] = list(dict.fromkeys(self._company_do))
             logger.log(23, f"Living World company: asked the game to {', '.join(keys[KEY_DO])}")
             self._company_do = []
+        if self._territory_do:
+            keys[territory_debug.KEY_DO] = list(dict.fromkeys(self._territory_do))
+            logger.log(23, f"Living World territory: asked the game to {', '.join(keys[territory_debug.KEY_DO])}")
+            self._territory_do = []
         if self._gov_give_ledger:
             from livingworld.governance import KEY_GIVE_LEDGER
             keys[KEY_GIVE_LEDGER] = True
