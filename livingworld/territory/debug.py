@@ -40,11 +40,34 @@ def game_enabled() -> bool:
     return os.environ.get(GAME_ENV, "").strip().lower() not in {"0", "false", "no", "off"}
 
 
+# How speech recognition writes the camp names (log 2026-12-07: "Houghton Stream" for Halted Stream). Each is
+# replaced by the real name before matching; only inside a "debug territory" line.
+_SOUNDS = (
+    (r"\b(houghton|haughton|halton|holton|holted|hulted|halted|halt it|halt ed|haltered|salted|faulted|vaulted|"
+     r"alted|hold it|holding|hauled it)\s+(stream|streams|scream|steam|dream)\b", "halted stream"),
+    (r"\b(silent|silence|sigh lent)\s+(moons|moon|moans)\b", "silent moons"),
+    (r"\b(white|wight|wide)\s+(river|rivers)\b", "white river"),
+    (r"\b(redorans|redoran|red orans|red oran|redorns|red rans|ready rans|red horns)\b", "redorans"),
+    (r"\b(valtheim|val theim|val time|valtime|vault time|vault heim|vaultheim|val tame|valheim|veltheim|val haim)\b",
+     "valtheim"),
+    (r"\b(swindlers|swindler|swindle|swindles)\b", "swindlers"),
+    (r"\b(rannveigs|rannveig|ran veig|ran vigs|ranveig|ranveigs|ran vague|ran veg|rain vegs|ran vegs)\b", "rannveigs"),
+    (r"\b(graywinter|greywinter|gray winter|grey winter|gray winters|grey winters)\b", "graywinter"),
+)
+
+
+def _heard_as(rest: str) -> str:
+    for pattern, name in _SOUNDS:
+        rest = re.sub(pattern, name, rest)
+    return rest
+
+
 def _site_in(rest: str):
     """The site named in ``rest``: its key ("halted stream camp") or the first word of its name ("halted",
     "graywinter", also written "gray winter"), so speech that drops "camp" or "keep" still finds it."""
     if not rest:
         return None
+    rest = _heard_as(rest)
     squashed = rest.replace(" ", "")
     for s in all_sites():
         if s.key.replace("_", " ") in rest or s.name.lower().replace("'", "") in rest:

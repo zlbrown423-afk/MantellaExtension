@@ -367,3 +367,12 @@ def test_spoken_command_reaches_the_game_with_the_next_line(tmp_path, monkeypatc
     assert ["occupy|0"] in orders
     seen = " ".join(str(m.get("content")) for c in llm.calls for m in c.messages)
     assert "territory" not in seen.lower()          # the NPC never hears the command
+
+
+def test_misheard_camp_names():
+    # log 2026-12-07: the recogniser wrote "Houghton Stream" for Halted Stream
+    assert TD.game_order("debug territory occupy Houghton Stream.") == "occupy|0"
+    assert TD.game_order("debug territory occupy halton stream") == "occupy|0"
+    assert TD.game_order("debug territory occupy val time keep") == "occupy|4"
+    assert TD.game_order("debug territory occupy grey winter watch") == "occupy|7"
+    assert TD.game_order("debug territory occupy red oran's retreat") == "occupy|3"
