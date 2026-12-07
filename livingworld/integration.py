@@ -51,6 +51,7 @@ from livingworld.territory import debug as territory_debug, gossip as territory_
 from livingworld.territory import prompts as territory_prompts, records as territory_records
 from livingworld.wardens import wardens_debug_enabled, wardens_enabled
 from livingworld.wardens import debug as wardens_debug, prompts as wardens_prompts
+from livingworld.company import company_debug_enabled, company_enabled
 from livingworld.intel import intel_debug_enabled, intel_enabled
 from livingworld.governance import governance_debug_enabled, governance_enabled
 from livingworld.intel import debug as intel_debug
@@ -299,6 +300,10 @@ class LivingWorld:
         self.wardens_debug = enabled and wardens_debug_enabled()
         self._wardens_seen: tuple | None = None          # (conv_id, player line) whose orders were read
         self._wardens_refreshed: int | None = None       # conv_id whose detachments were looked after
+        self.company = enabled and company_enabled()   # The First Ten, the Whiterun Company (livingworld/company); OFF unless MANTELLA_LW_COMPANY=1
+        self.company_debug = enabled and company_debug_enabled()
+        self._company_seen: tuple | None = None          # (conv_id, player line) already read for company words
+        self._company_do: list[str] = []                 # what the player's words asked the company plugin to do
         self.intel = enabled and intel_enabled()   # information exchange (livingworld/intel); OFF unless MANTELLA_LW_INTEL=1
         self.intel_debug = enabled and intel_debug_enabled()
         self._intel_refreshed: int | None = None         # conv_id whose networks were caught up
@@ -474,6 +479,12 @@ class LivingWorld:
             raw = [r for r in raw if not territory_records.is_territory_record(r)]
             if self.territory and self.store is not None:
                 self._territory_records(territory_raw)
+        from livingworld.company import records as company_records
+        company_raw = [r for r in raw if company_records.is_company_record(r)]
+        if company_raw:
+            raw = [r for r in raw if not company_records.is_company_record(r)]
+            if self.company and self.store is not None:
+                self._company_records(company_raw)
         if body_raw and self.store is not None and self.body_language:
             try:
                 self._body_for(self.store).ingest(body_raw)
@@ -828,6 +839,12 @@ class LivingWorld:
                 result = wardens_debug.run(db, command, npc_id, context.game_days)
             if result:
                 logger.log(23, f"Living World Wardens test command: {result}")
+        if self.company_debug and hidden:
+            from livingworld.company import debug as company_debug
+            with self.store.reading() as db:
+                result = company_debug.run(db, command, npc_id, context.game_days)
+            if result:
+                logger.log(23, f"Living World company test command: {result}")
         if self.governance_debug and hidden:
             from livingworld.governance import debug as governance_debug
             with self.store.transaction() as db:
@@ -1049,6 +1066,12 @@ class LivingWorld:
             if wardens:
                 blocks.append(f"The Plains Wardens' detachments, and {character.name} (secret; see who may hear it):\n"
                               + "\n".join(f"- {line}" for line in wardens))
+            company = self._company_lines(npc_id, character.name, list(present),
+                                          player.name if player is not None else "the player", now)
+            if company:
+                blocks.append(f"The Whiterun Company of the Plains Wardens, and {character.name} (only what "
+                              f"{character.name} knows; never another man's private views):\n"
+                              + "\n".join(f"- {line}" for line in company))
             court = self._governance_lines(npc_id, character.name, player_id,
                                            player.name if player is not None else "the player", now)
             if court:
@@ -1127,6 +1150,7 @@ class LivingWorld:
         squad = squad + self._spatial_notes(text, context)
         squad = squad + self._topic_notes(text, context)
         squad = squad + self._wardens_notes(text, context)
+        self._company_words(text, context)
         squad = squad + self._intel_notes(text, context)
         squad = squad + self._governance_notes(text, context)
         if not self.guard or self.conv_id is None or context is not self._context or not text:
@@ -1805,6 +1829,47 @@ class LivingWorld:
             logger.exception("Living World: lordship prompt lines failed; carrying on")
             return []
 
+    # ---- The First Ten, the Whiterun Company (livingworld/company) ----
+    def _company_records(self, raw: list[str]) -> None:
+        """The game's ``company`` records (PlainsWardensCompany.esp): the commission, the muster, the bout."""
+        from livingworld.company import ingest as company_ingest
+        result = company_ingest.ingest(self.store, PerceptionPipeline(self.store).identities, raw)
+        if result.applied or result.skipped:
+            logger.log(23, f"Living World company: {result.applied} record(s) stored, {result.duplicate} repeated,"
+                           f" {result.skipped} skipped")
+
+    def _company_lines(self, npc_id: int, name: str, present: list[int], player_name: str, now: float) -> list[str]:
+        if not self.company or self.store is None:
+            return []
+        try:
+            from livingworld.company import prompts as company_prompts
+            with self.store.reading() as db:
+                return company_prompts.lines(db, npc_id, name, present, player_name, now)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: company prompt lines failed; carrying on")
+            return []
+
+    def _company_words(self, text: str, context: Any) -> None:
+        """The player's words that ask the company plugin to act (company/words.py); sent with the next NPC line."""
+        if not self.company or self.store is None or self.conv_id is None or context is not self._context or not text:
+            return
+        if debug_lines.is_debug(text) or self._company_seen == (self.conv_id, text):
+            return
+        self._company_seen = (self.conv_id, text)
+        try:
+            from livingworld.company import prompts as company_prompts, store as company_store, words as company_words
+            now = context.game_days
+            ids = [self._npc_ids.get(c.ref_id) or self._register(c, now)
+                   for c in context.npcs_in_conversation.get_all_characters() if not c.is_player_character]
+            with self.store.reading() as db:
+                keys = {company_prompts.person_key(db, i) for i in ids} - {None}
+                soldiers = sum(1 for i in ids if company_store.profile(db, i) is not None)
+            self._company_do += company_words.actions(text, keys, soldiers)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: company words failed; carrying on")
+
     # ---- Plains Wardens detachments (livingworld/wardens) ----
     def _refresh_wardens(self, now: float) -> None:
         """Once per conversation: each commander covers any post left with nobody fit for duty (wardens/command.py)."""
@@ -2433,6 +2498,11 @@ class LivingWorld:
                 keys[side_jobs.KEY_JOB_DO] = orders
         if self._gov_desk is not None:
             self._hints_to_send += self._governance_hints()   # "Decide petition 3: ... ? Say yes or no." / news at court
+        if self._company_do:
+            from livingworld.company import KEY_DO
+            keys[KEY_DO] = list(dict.fromkeys(self._company_do))
+            logger.log(23, f"Living World company: asked the game to {', '.join(keys[KEY_DO])}")
+            self._company_do = []
         if self._gov_give_ledger:
             from livingworld.governance import KEY_GIVE_LEDGER
             keys[KEY_GIVE_LEDGER] = True

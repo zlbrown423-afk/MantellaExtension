@@ -52,8 +52,8 @@ def warden_lines(db, npc_id: int, name: str, present: list[int], hour: float | N
     if found is None:
         return []
     det, post = found
-    if post.rank == "commander":
-        return []
+    if post.rank == "commander" or config.by_key(det.key) is None:
+        return []   # a detachment another package owns (the Whiterun Company: livingworld/company) speaks for itself
     cover = S.cover_of(db, npc_id)
     commander = S.name(db, det.commander_id) if det.commander_id else "no one at present"
     shift = S.shift_of(db, npc_id)
