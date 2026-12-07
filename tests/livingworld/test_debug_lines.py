@@ -140,3 +140,10 @@ def test_heard_bain_makes_the_player_thane(tmp_path):
     db = open_db(tmp_path)
     from livingworld.guard import store as GS
     assert GS.last_event_gt(db, "thane", npc_id(db, "Torvar"), "whiterun_guard") is not None
+
+
+def test_misheard_territory_commands_are_read_as_typed():
+    assert debug_lines.command_text("The bug territory occupy halted stream.") == "debug territory occupy halted stream"
+    assert debug_lines.command_text("De bug territories status") == "debug territory status"
+    assert debug_lines.is_debug("Debug territory occupy Halted Stream")
+    assert debug_lines.command_text("The bug territory is mine") is None     # no known verb: speech
