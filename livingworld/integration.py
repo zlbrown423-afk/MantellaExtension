@@ -54,6 +54,7 @@ from livingworld.wardens import debug as wardens_debug, prompts as wardens_promp
 from livingworld.company import company_debug_enabled, company_enabled
 from livingworld.intel import intel_debug_enabled, intel_enabled
 from livingworld.governance import governance_debug_enabled, governance_enabled
+from livingworld.courier import courier_debug_enabled, courier_enabled
 from livingworld.intel import debug as intel_debug
 from livingworld.continuity import continuity_enabled, service as continuity
 from livingworld.continuity import resume as conv_resume
@@ -316,6 +317,10 @@ class LivingWorld:
         self._gov_seen: tuple | None = None              # (conv_id, player line) already read at the desk
         self._gov_lines_said: set[tuple] = set()         # (conv_id, npc_id) whose court lines (and report) were given
         self._gov_desk = None                            # this conversation's open question at the steward's desk
+        self.courier = enabled and courier_enabled()     # the courier network (livingworld/courier); OFF unless MANTELLA_LW_COURIER=1
+        self.courier_debug = enabled and courier_debug_enabled()
+        self._courier_seen: set[tuple] = set()           # (conv_id, npc_id) whose courier meeting was settled
+        self._courier_lines: dict[tuple, list[str]] = {} # (conv_id, npc_id) -> the sender's courier prompt lines
         self._gov_give_ledger = False                    # the post was accepted: hand the Court Ledger over with the next line
         self.law = enabled and law_enabled()       # legal code + legal knowledge by role (livingworld/law); OFF unless MANTELLA_LW_LAW=1
         self._squad_notes: list[str] = []          # for the dialogue model with the player's next line
@@ -863,6 +868,12 @@ class LivingWorld:
                 result = intel_debug.run(db, command, npc_id, context.game_days)
             if result:
                 logger.log(23, f"Living World intel test command: {result}")
+        if self.courier_debug and hidden:
+            from livingworld.courier import debug as courier_debug
+            with self.store.transaction() as db:
+                result = courier_debug.run(db, command, npc_id, context.game_days)
+            if result:
+                logger.log(23, f"Living World courier test command: {result}")
         if self.diplomacy_debug and hidden:
             present_ids = [self._npc_ids.get(c.ref_id) or self._register(c, context.game_days)
                            for c in context.npcs_in_conversation.get_all_characters()]
@@ -984,6 +995,7 @@ class LivingWorld:
         self._refresh_governance(now)
         self._refresh_diplomacy(now, list(present))
         self._refresh_evidence(now)
+        self._refresh_courier(now, list(present))
         scene = self._scene(player_id, player.name if player else "the player", list(present))
         blocks = []
         for character in characters:
@@ -1077,6 +1089,10 @@ class LivingWorld:
                 blocks.append(f"The Whiterun Company of the Plains Wardens, and {character.name} (only what "
                               f"{character.name} knows; never another man's private views):\n"
                               + "\n".join(f"- {line}" for line in company))
+            letters = self._courier_lines.get((self.conv_id, npc_id))
+            if letters:
+                blocks.append(f"Letters {character.name} sent the player by courier (your own correspondence):\n"
+                              + "\n".join(f"- {line}" for line in letters))
             court = self._governance_lines(npc_id, character.name, player_id,
                                            player.name if player is not None else "the player", now)
             if court:
@@ -1998,6 +2014,61 @@ class LivingWorld:
             logger.exception("Living World: intel words failed; carrying on")
             return []
 
+    # ---- the courier network (livingworld/courier) ----
+    def _refresh_courier(self, now: float, present: list[int]) -> None:
+        """Once per person per conversation: the network's periods are caught up, a meeting someone summoned the player
+        to is settled, and the sender's prompt lines (why they wrote, how their letters went) are kept."""
+        if not self.courier or self.store is None:
+            return
+        todo = [n for n in present if (self.conv_id, n) not in self._courier_seen]
+        if not todo:
+            return
+        self._courier_seen.update((self.conv_id, n) for n in todo)
+        try:
+            from livingworld.courier import service as courier_service
+            started = time.perf_counter()
+            with self.store.transaction() as db:
+                lines = courier_service.conversation_start(db, todo, now)
+            for npc_id, ls in lines.items():
+                self._courier_lines[(self.conv_id, npc_id)] = ls
+            took = (time.perf_counter() - started) * 1000.0
+            if lines or took > 50:
+                logger.log(23, f"Living World courier: conversation start for {len(todo)} person(s) in {took:.0f} ms,"
+                               f" {len(lines)} with letters")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: courier catch-up failed; carrying on")
+
+    def courier_request(self, request: dict[str, Any]) -> dict[str, Any]:
+        """The courier plugin's own request, outside any conversation (poll, dispatched, received, read, answer).
+        Never answers with an error reply."""
+        from livingworld import courier as K
+        from livingworld.courier import service as courier_service
+        reply: dict[str, Any] = courier_service.empty_reply()
+        reply[comm_consts.KEY_REPLYTYPE] = K.REPLY
+        reply[K.KEY_OP] = str(request.get(K.KEY_OP) or "")
+        if not self.courier:
+            return reply
+        try:
+            world_id = self.world_for_name(str(request.get(K.KEY_WORLD_ID) or ""))
+            store = self._store_for(world_id) if world_id else self.store
+            if store is None:
+                return reply
+            now = request.get(K.KEY_GAME_DAYS)
+            if now is None:
+                now = store.scalar("SELECT MAX(game_time) FROM utterance") or 0.0
+            started = time.perf_counter()
+            with store.transaction() as db:
+                reply.update(courier_service.handle(db, request, float(now)))
+            took = (time.perf_counter() - started) * 1000.0
+            if took > 50:
+                logger.log(23, f"Living World courier: {reply[K.KEY_OP]} took {took:.0f} ms")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: courier request failed; carrying on")
+        reply[comm_consts.KEY_REPLYTYPE] = K.REPLY
+        return reply
+
     # ---- the Steward's Desk (livingworld/governance) ----
     def _refresh_governance(self, now: float) -> None:
         """Once per conversation: every court day that has ended is worked (governance/tick.py)."""
@@ -2642,6 +2713,9 @@ class LivingWorld:
         keys.update(self._guard_name_keys())
         keys.update(self._diary_keys())
         keys.update(self._governance_start_keys())
+        if self.courier:
+            from livingworld.courier import KEY_ON as COURIER_ON
+            keys[COURIER_ON] = True
         return keys
 
     # ---- diaries (livingworld/diary) ----

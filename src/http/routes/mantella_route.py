@@ -25,6 +25,7 @@ from livingworld.harness.recorder import TrafficRecorder  # LIVINGWORLD PATCH: o
 from livingworld.perf.stats import STATS as PERF  # LIVINGWORLD PATCH: request timing
 from livingworld.diary import REQUEST_READ as LW_DIARY_READ  # LIVINGWORLD PATCH: NPC diaries
 from livingworld.governance import REQUEST_LEDGER as LW_GOV_LEDGER  # LIVINGWORLD PATCH: Court Ledger (Dragonsreach)
+from livingworld.courier import REQUEST as LW_COURIER  # LIVINGWORLD PATCH: the courier network (LWCourier.esp)
 from livingworld.voice.tone import REQUEST_SET as LW_TONE_SET  # LIVINGWORLD PATCH: tone wheel
 
 logger = utils.get_logger()
@@ -127,6 +128,9 @@ class mantella_route(routeable):
                 if request_type == LW_GOV_LEDGER:  # LIVINGWORLD PATCH: reading the Court Ledger works the court's days and
                     # reads the store; like a diary it must not wait behind a conversation request
                     return await run_in_threadpool(self.__game.living_world_gov_ledger, received_json)
+                if request_type == LW_COURIER:  # LIVINGWORLD PATCH: the courier plugin polls on location changes, outside
+                    # conversations; it must not wait behind a conversation request
+                    return await run_in_threadpool(self.__game.living_world_courier, received_json)
                 if request_type == LW_TONE_SET:  # LIVINGWORLD PATCH: a tone wheel pick arrives while a player input
                     # request waits for the player to speak, so it must not queue behind it
                     return await run_in_threadpool(self.__game.living_world_tone_set, received_json)
