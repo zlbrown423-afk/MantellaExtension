@@ -1,0 +1,48 @@
+{
+  "_about": "Rules for the courier network (livingworld/courier). 'urgency': per level 1 routine, 2 important, 3 urgent, 4 critical: courier travel days (base + per hold crossed), days the letter stays valid once it could arrive, and the sender's cooldown in days before they write again at that level. 'categories': the relationship each kind of letter needs from the sender towards the player (v_relationship dims; familiarity 0..1, the rest -1..1), the lowest relationship stage, whether it asks for an answer, the default urgency, and how much the reason alone weighs. 'correspondents': people whose character the traits from their bio would not catch: pride (asks for help reluctantly, takes silence hard), patience, duty (writes on duty whatever their feelings), authority (ruler / commander / official / commoner), the seat a summons names, their hold, and the voice of their letters. Everything else comes from traits. 'holds': which towns and halls lie in which hold, and which holds border each other (for travel time). Nothing here makes anyone write: an occasion must exist first.",
+  "urgency": {
+    "1": {"label": "routine",   "travel_base": 0.5,  "travel_hop": 0.5,  "valid_days": 14.0, "cooldown_days": 7.0},
+    "2": {"label": "important", "travel_base": 0.35, "travel_hop": 0.4,  "valid_days": 7.0,  "cooldown_days": 3.0},
+    "3": {"label": "urgent",    "travel_base": 0.2,  "travel_hop": 0.25, "valid_days": 3.0,  "cooldown_days": 1.0},
+    "4": {"label": "critical",  "travel_base": 0.08, "travel_hop": 0.12, "valid_days": 1.0,  "cooldown_days": 0.0}
+  },
+  "flood": {"min_gap_days": 2.0, "max_waiting": 3, "topic_days": 5.0, "threshold": 0.55},
+  "categories": {
+    "personal":              {"needs": {"affinity": 0.3, "familiarity": 0.3},               "stage": "acquaintance", "response": true,  "urgency": 1, "weight": 0.42},
+    "political":             {"needs": {"respect": 0.1, "familiarity": 0.15},               "stage": "acquaintance", "response": false, "urgency": 2, "weight": 0.45},
+    "counsel":               {"needs": {"trust": 0.15, "respect": 0.25, "familiarity": 0.2}, "stage": "associate",    "response": true,  "urgency": 2, "weight": 0.5},
+    "private_meeting":       {"needs": {"trust": 0.35, "respect": 0.3, "familiarity": 0.35}, "stage": "confidant",    "response": true,  "urgency": 2, "weight": 0.5},
+    "royal_summons":         {"needs": {"familiarity": 0.1},                                "stage": "acquaintance", "response": true,  "urgency": 2, "weight": 0.6},
+    "military_dispatch":     {"needs": {"familiarity": 0.15},                               "stage": "acquaintance", "response": false, "urgency": 3, "weight": 0.6},
+    "diplomatic_invitation": {"needs": {},                                                  "stage": "acquaintance", "response": true,  "urgency": 2, "weight": 0.75},
+    "warning":               {"needs": {"affinity": 0.15, "familiarity": 0.15},             "stage": "acquaintance", "response": false, "urgency": 3, "weight": 0.55},
+    "emergency":             {"needs": {"familiarity": 0.1},                                "stage": "acquaintance", "response": true,  "urgency": 4, "weight": 0.8}
+  },
+  "correspondents": {
+    "ulfric":    {"pride": 0.85, "patience": 0.3,  "duty": 0.8,  "authority": "ruler",     "seat": "the Palace of the Kings", "hold": "Eastmarch",  "voice": "royal",    "counsel_style": "private"},
+    "galmar":    {"pride": 0.7,  "patience": 0.25, "duty": 0.9,  "authority": "commander", "seat": "the Palace of the Kings", "hold": "Eastmarch",  "voice": "military"},
+    "jorleif":   {"pride": 0.3,  "patience": 0.6,  "duty": 0.7,  "authority": "official",  "seat": "the Palace of the Kings", "hold": "Eastmarch",  "voice": "courtly"},
+    "brunwulf":  {"pride": 0.3,  "patience": 0.6,  "duty": 0.5,  "authority": "commoner",  "seat": "the Grey Quarter",        "hold": "Eastmarch",  "voice": "plain"},
+    "tullius":   {"pride": 0.7,  "patience": 0.45, "duty": 0.9,  "authority": "commander", "seat": "Castle Dour",             "hold": "Haafingar",  "voice": "military"},
+    "rikke":     {"pride": 0.4,  "patience": 0.55, "duty": 0.85, "authority": "commander", "seat": "Castle Dour",             "hold": "Haafingar",  "voice": "military"},
+    "elisif":    {"pride": 0.4,  "patience": 0.7,  "duty": 0.6,  "authority": "ruler",     "seat": "the Blue Palace",         "hold": "Haafingar",  "voice": "royal"},
+    "falk":      {"pride": 0.35, "patience": 0.6,  "duty": 0.75, "authority": "official",  "seat": "the Blue Palace",         "hold": "Haafingar",  "voice": "courtly"},
+    "balgruuf":  {"pride": 0.55, "patience": 0.5,  "duty": 0.75, "authority": "ruler",     "seat": "Dragonsreach",            "hold": "Whiterun",   "voice": "royal"},
+    "proventus": {"pride": 0.45, "patience": 0.4,  "duty": 0.8,  "authority": "official",  "seat": "Dragonsreach",            "hold": "Whiterun",   "voice": "courtly"},
+    "irileth":   {"pride": 0.6,  "patience": 0.3,  "duty": 0.95, "authority": "commander", "seat": "Dragonsreach",            "hold": "Whiterun",   "voice": "military"},
+    "hrongar":   {"pride": 0.5,  "patience": 0.4,  "duty": 0.6,  "authority": "official",  "seat": "Dragonsreach",            "hold": "Whiterun",   "voice": "plain"},
+    "elenwen":   {"pride": 0.8,  "patience": 0.5,  "duty": 0.85, "authority": "official",  "seat": "the Thalmor Embassy",     "hold": "Haafingar",  "voice": "courtly"},
+    "ondolemar": {"pride": 0.75, "patience": 0.35, "duty": 0.85, "authority": "official",  "seat": "Understone Keep",         "hold": "The Reach",  "voice": "courtly"}
+  },
+  "holds": {
+    "Haafingar":  {"places": ["solitude", "dragon bridge", "castle dour", "blue palace", "katla's farm", "thalmor embassy", "winking skeever"], "borders": ["Hjaalmarch", "The Reach"]},
+    "Hjaalmarch": {"places": ["morthal", "stonehills", "highmoon hall", "moorside inn"], "borders": ["Haafingar", "The Pale", "Whiterun", "The Reach"]},
+    "The Pale":   {"places": ["dawnstar", "nightgate", "white hall", "windpeak inn"], "borders": ["Hjaalmarch", "Winterhold", "Eastmarch", "Whiterun"]},
+    "Winterhold": {"places": ["winterhold", "college of winterhold", "frozen hearth"], "borders": ["The Pale", "Eastmarch"]},
+    "Eastmarch":  {"places": ["windhelm", "kynesgrove", "palace of the kings", "candlehearth hall", "grey quarter", "darkwater crossing", "mixwater mill"], "borders": ["The Pale", "Winterhold", "The Rift", "Whiterun"]},
+    "The Reach":  {"places": ["markarth", "karthwasten", "old hroldan", "understone keep", "silver-blood inn", "salvius farm"], "borders": ["Haafingar", "Hjaalmarch", "Whiterun", "Falkreath"]},
+    "Whiterun":   {"places": ["whiterun", "riverwood", "rorikstead", "dragonsreach", "bannered mare", "jorrvaskr", "sleeping giant", "honningbrew", "valtheim", "halted stream", "greymarch"], "borders": ["Hjaalmarch", "The Pale", "Eastmarch", "The Reach", "Falkreath", "The Rift"]},
+    "Falkreath":  {"places": ["falkreath", "helgen", "dead man's drink"], "borders": ["The Reach", "Whiterun", "The Rift"]},
+    "The Rift":   {"places": ["riften", "ivarstead", "shor's stone", "mistveil keep", "bee and barb", "ratway", "black-briar", "vilemyr inn"], "borders": ["Eastmarch", "Whiterun", "Falkreath"]}
+  }
+}

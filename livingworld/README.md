@@ -1698,3 +1698,37 @@ livingworld.governance.dev status|check|ledger "<copy>.sqlite"` reads a database
 
 In game (flag on): talk to Proventus, "I accept the post", yes; "what petitions are waiting?"; "decide petition 1,
 patch it", yes; open the Court Ledger; wait a week (`debug court week`) and talk to Proventus for his report.
+
+## The courier network: autonomous letters and summons (`livingworld/courier/`, migration 043)
+
+People decide on their own to write to the player, and the vanilla courier carries the letter (game side:
+Mantella-Spell `Tools/LWCourier`, `LWCourier.esp`). Design and audit: https://claude.ai/artifact/2DCCBcZnpLRFFJEfFZXg5t.
+**OFF unless `MANTELLA_LW_COURIER=1`** (test commands off with `MANTELLA_LW_COURIER_DEBUG=0`). No AI calls.
+
+* **Reasons, never a number alone** (`occasions.py`): a public political move reaching a figure who knows the player
+  (news travels 1.5 days between courts), advice the player gave a figure that later events touch (revisited, or
+  challenged when the figure never agreed), `territory.*` news (Thalmor moves; a Wardens-held camp falling is
+  critical for anyone who saw it), a pending diplomatic invitation to the player, an intel/court report its author
+  could not hand over, a commitment gone quiet for 5 days, a court warning (the Jarl summons), and a close friend
+  (affinity and familiarity 0.35+) not seen for 21 days.
+* **Judgement** (`decide.py`): reason weight + relationship fit + stage + character (pride, patience, duty, warmth,
+  reserve; figures in `data/courier.json`, everyone else from traits) + correspondence record (answered, ignored,
+  declined, counsel given) + a stable hash. Threshold 0.55. A proud sender ignored twice will not ask for counsel
+  again until the player answers; dutiful commanders keep sending dispatches. Every decision (sent, held, cooldown,
+  suppressed) is in `courier_decision` with its factors.
+* **Flood control:** per-sender cooldown by urgency (7/3/1/0 days), the same topic within 5 days, one non-urgent
+  letter per 2 days overall, at most 3 waiting. Critical letters and owed ones (invitations, reports) skip the
+  overall limits.
+* **Delivery** (`delivery.py`): ready after travel time (urgency and holds crossed), one Sealed Letter in the vanilla
+  courier's satchel carries every letter in flight, receipt delivers them all, a stuck letter is retried and lost
+  after 3 tries, an undelivered letter expires. Delivering an invitation advances `dip_invitation`; delivering a
+  report writes `report_delivery`, so the author will not repeat it in person.
+* **Answers** (`outcomes.py`): come, ask for a later meeting, decline, write back (agree / urge caution / disagree /
+  ask for more facts), or set aside. No answer by the deadline is "ignored"; accepting and never coming is
+  "missed". Each writes the sender a memory and a trait-shaped relationship change (max 0.05 per dimension).
+  Talking to the sender while their summons is open settles it ("met") and gives them, in their prompt only, the
+  private reason the letter never showed.
+* Requests: one type `mantella_lw_courier`, step in `mantella_lw_courier_op` (poll, dispatched, received, read,
+  answer). Conversation start sends `mantella_lw_courier_on` so the plugin learns the world and port.
+* Test: `debug courier write counsel` (also royal, military, invitation, warning, emergency, private, personal),
+  `debug courier status`, `debug courier tick`. Report: `python -m livingworld.courier.report --db <World>.sqlite`.
