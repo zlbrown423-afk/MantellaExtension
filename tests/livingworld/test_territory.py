@@ -336,7 +336,9 @@ def test_reset_puts_the_mirror_back_to_bandits(store, monkeypatch):
         assert S.state_of(db, "halted_stream_camp").owner == "bandit"
 
 
-def test_spoken_command_reaches_the_game_with_the_next_line(tmp_path, monkeypatch):
+@pytest.mark.parametrize("said", ["The bug territory occupy halted stream.",
+                                  " Debug. Fucking hell. Debug. Territory. Occupy. Halted. Stream."])
+def test_spoken_command_reaches_the_game_with_the_next_line(tmp_path, monkeypatch, said):
     from livingworld.memory import jobs
     from livingworld.harness import actors
     from livingworld.harness.scripted_llm import ScriptedLLM
@@ -359,7 +361,7 @@ def test_spoken_command_reaches_the_game_with_the_next_line(tmp_path, monkeypatc
                 location="Riverwood", game_days=3.4)
         s.continue_until_player_turn()
         sent.clear()
-        s.say("The bug territory occupy halted stream.")
+        s.say(said)
         s.end(game_days=3.41)
         LivingWorld.latest.wait_for_jobs()
     talks = [r.get("mantella_npc_talk") or {} for r in sent]
@@ -376,3 +378,13 @@ def test_misheard_camp_names():
     assert TD.game_order("debug territory occupy val time keep") == "occupy|4"
     assert TD.game_order("debug territory occupy grey winter watch") == "occupy|7"
     assert TD.game_order("debug territory occupy red oran's retreat") == "occupy|3"
+
+
+def test_punctuated_speech_and_false_starts():
+    # log 2026-12-08: the recogniser put a full stop after every word, after a false start
+    line = " Debug. Fucking hell. Debug. Territory. Occupy. Halted. Stream."
+    assert TD.parse(line) == ("occupy", "halted_stream_camp")
+    assert TD.game_order(line) == "occupy|0"
+    assert TD.game_order("Debug, territory, status.") == "status|-1"
+    assert TD.game_order("Debug territory occupy. Valtheim Keep!") == "occupy|4"
+    assert TD.parse("Debug. I need to think.") is None
