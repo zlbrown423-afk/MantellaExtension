@@ -79,8 +79,19 @@ def _site_in(rest: str):
     return None
 
 
+def _plain(text: str | None) -> str:
+    """Lower case, apostrophes dropped, every other mark a space: speech recognition writes "Debug. Territory.
+    Occupy. Halted. Stream." (log 2026-12-08), which the line pattern must still read."""
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", (text or "").lower().replace("'", "").replace("\u2019", "")).split())
+
+
 def parse(text: str | None) -> tuple[str, str | None] | None:
-    m = _LINE.match(text or "")
+    plain = _plain(text)
+    # the LAST "debug territory" counts: "Debug. Fucking hell. Debug. Territory. Occupy..." (a false start first)
+    starts = [m.start() for m in re.finditer(r"\bdebug territor(?:y|ies)\b", plain)]
+    if not starts:
+        return None
+    m = _LINE.match(plain[starts[-1]:])
     if not m:
         return None
     verb = (m.group(1) or "status").lower()
