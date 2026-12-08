@@ -196,6 +196,8 @@ class GameStateManager:
                     continue
             else:
                 reply: dict[str, Any] = {comm_consts.KEY_REPLYTYPE: replyType}
+                if replyType == comm_consts.KEY_REPLYTYPE_PLAYERTALK: # LIVINGWORLD PATCH: social scenes, the player steps back
+                    reply.update(self.__living_world.player_turn_keys() or {}) # LIVINGWORLD PATCH
                 break
 
         if sentence_to_play:

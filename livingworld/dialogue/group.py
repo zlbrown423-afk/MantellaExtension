@@ -209,10 +209,12 @@ class TurnQueue:
     """Passes sentences to the game's queue but holds back the end-of-turn marker until every
     speaker in the turn has finished."""
 
-    def __init__(self, inner: Any, mute: set[str] | None = None) -> None:
+    def __init__(self, inner: Any, mute: set[str] | None = None, hold: bool = False) -> None:
         self.inner = inner
         self.spoken: list[Sentence] = []
         self.mute = mute or set()   # speakers asked for a remark only if they have one: their "..." is dropped
+        self.hold = hold            # social scenes: lines wait until the turn is done, so a parting line can carry
+        self.held: list[Sentence] = []   # the remove-character action (livingworld/social/scenes)
 
     @property
     def is_more_to_come(self) -> bool:
@@ -230,9 +232,23 @@ class TurnQueue:
                 and party.is_silent(sentence.text)):
             return  # a companion who had nothing to add
         self.spoken.append(sentence)
+        if self.hold:
+            self.held.append(sentence)
+            return
         self.inner.put(sentence)
 
+    def release(self, actions: list[dict] | None = None) -> None:
+        """Scene turns: pass the held lines on, with ``actions`` on the last spoken one."""
+        held, self.held = self.held, []
+        if actions:
+            last = next((s for s in reversed(held) if s.text.strip()), None)
+            if last is not None:
+                last.actions.extend(a for a in actions if a not in last.actions)
+        for sentence in held:
+            self.inner.put(sentence)
+
     def finish(self, speaker: Any) -> None:
+        self.release()
         self.inner.is_more_to_come = False
         self.inner.put(Sentence(SentenceContent(speaker, "", SentenceTypeEnum.SPEECH, True), "", 0))
 
@@ -248,14 +264,18 @@ class GroupTurn:
         npcs = characters.get_non_player_characters()
         player = characters.get_player_character()
         plan = None
+        scene_turn = getattr(self.living_world, "scene_turn", None)
+        if scene_turn is not None and player is None:
+            plan = scene_turn(npcs)   # social scene: the coordinator already chose the speaker (social/scenes)
         party_turn = getattr(self.living_world, "party_turn", None)
-        if party_turn is not None:
+        if plan is None and party_turn is not None:
             plan = party_turn(npcs, player, last_user_text(messages))   # a companion speaking for the player
+        scene = bool(getattr(plan, "scene", False))
         first = plan.order[0] if plan is not None else choose_first_speaker(messages, npcs)
         order = list(plan.order) if plan is not None else [first]
         notes = plan.notes if plan is not None else {}
         this_turn: list[tuple[str, str]] = []
-        turn_queue = TurnQueue(queue, plan.mute if plan is not None else None)
+        turn_queue = TurnQueue(queue, plan.mute if plan is not None else None, hold=scene)
         stop_event = chat_manager._ChatManager__stop_generation
         chat_manager.living_world_holds_generation = True
         try:
@@ -265,13 +285,16 @@ class GroupTurn:
                     break
                 others = [c.name for c in npcs if c.name != speaker.name]
                 focused = context.focused_on(speaker)
-                prompt = pc_to_npc(config).generate_prompt(focused)
-                if others:
+                if scene:   # the speaker's own identity and memories, written for talk without the player
+                    prompt = plan.system_prompt(focused, config)
+                else:
+                    prompt = pc_to_npc(config).generate_prompt(focused)
+                if others and not scene:
                     prompt += GROUP_NOTE.format(
                         others=", ".join(others), are="is" if len(others) == 1 else "are",
                         others_or=" or ".join(others), name=speaker.name,
                         player=player.name if player else "the player")
-                if len(npcs) >= CROWD_NPCS:
+                if len(npcs) >= CROWD_NPCS and not scene:
                     prompt += CROWD_NOTE
                 prompt += notes.get(speaker.name, "")
                 # a companion walking with the player heard it all, even when Mantella added them late
@@ -295,6 +318,16 @@ class GroupTurn:
                                 if s.speaker.name == speaker.name and s.text.strip())
                 self._clear_false_discard(chat_manager, npcs)
                 self.living_world.record_dialogue_call(chat_manager, speaker, latency, status, error, usage)
+                if scene:   # one speaker per scene turn; the coordinator picks the next one
+                    actions_after: list = []
+                    try:
+                        actions_after = plan.done(speaker, said) or []
+                    except Exception:
+                        logger.exception(f"Living World: scene bookkeeping after {speaker.name}'s line failed")
+                    turn_queue.release(actions_after)
+                    if said:
+                        this_turn.append((speaker.name, said))
+                    break
                 if said:
                     this_turn.append((speaker.name, said))
                     spoken = {n for n, _ in this_turn}

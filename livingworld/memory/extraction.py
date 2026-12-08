@@ -82,6 +82,20 @@ PLACE_SECTION = """
 _PASSING_VALUES = {"true", "false", "yes", "no", "none", "null", "n/a", "unknown"}
 
 
+# social scenes (livingworld/social/scenes): how the owner's view of each other NPC changed, line-cited
+IMPRESSION_SECTION = """
+- {owner} spent part of this conversation talking with {others} while the player was not there. If something said
+  there really changed how {owner} feels about one of them, add "impressions": [{{"of": "<name>", "line": <line number>,
+  "why": "<a few words>", "affinity": <-0.08 to 0.08>, "trust": <...>, "respect": <...>, "admiration": <...>,
+  "suspicion": <...>}}] with only the dimensions that changed. "line" is the line that caused it (said by {owner} or
+  by that person). Most conversations change nothing: an empty list is normal. Merely talking, or politeness, is not
+  a reason; a shared interest, a revelation, an insult, a real disagreement or real kindness can be.
+"""
+IMPRESSION_DIMENSIONS = ("affinity", "trust", "respect", "admiration", "suspicion")
+IMPRESSION_CAP = 0.08
+IMPRESSION_REASON = "social_scene conv {conv_id}"
+
+
 @dataclass
 class Line:
     seq: int
@@ -100,6 +114,7 @@ class ExtractionResult:
     memories_added: int = 0
     diplomacy: int = 0          # diplomatic statements recorded (livingworld/diplomacy), scribe only
     commitments: int = 0        # commitment steps written (social/commitments.py)
+    impressions: int = 0        # relationship changes from a social scene (social/scenes)
     rejected: list[str] = field(default_factory=list)
 
 
@@ -268,6 +283,9 @@ class Extractor:
             from livingworld.evidence import extract as ev_extract
             player_name = next((n for _, n, is_player in people if is_player), None)
             system += ev_extract.section(owner, ev_matters, ev_complaints, player_name)
+        scene_others = [] if backfill else self._scene_others(conv_id, owner_id, people)
+        if scene_others:
+            system += IMPRESSION_SECTION.format(owner=owner, others=", ".join(scene_others))
         place_names, place_intents = self._place_claims(conv_id)
         if place_names:
             system += PLACE_SECTION.format(owner=owner, places=", ".join(f"'{k}' (said by {v})" for k, v in place_names.items()))
@@ -291,9 +309,89 @@ class Extractor:
                             places=(place_names, place_intents))
         if scribe:
             self._apply_diplomacy(conv_id, data, heard, names, location, game_time, result)
+        if scene_others:
+            self._apply_impressions(conv_id, owner_id, data, heard, names, scene_others, game_time, result)
         if ev_matters or ev_complaints:
             self._apply_evidence(conv_id, owner_id, data, heard, names, people, location, game_time, result)
         return result
+
+    # ---- social scenes: impressions of the other NPCs (livingworld/social/scenes) ----
+    def _scene_others(self, conv_id: int, owner_id: int, people: list[tuple[int, str, bool]]) -> list[str]:
+        """The other NPC members of a social scene this conversation carried, when the owner was one."""
+        try:
+            with self.store.reading() as db:
+                if not db.execute("SELECT 1 FROM sqlite_master WHERE name = 'social_scene'").fetchone():
+                    return []
+                rows = db.execute(
+                    "SELECT DISTINCT m.npc_id FROM social_scene s JOIN social_scene_member m ON m.scene_id = s.scene_id"
+                    " WHERE s.conv_id = ? AND s.lines > 0", (conv_id,)).fetchall()
+        except Exception:
+            logger.exception("Living World: could not read the social scene; leaving impressions out")
+            return []
+        members = {r[0] for r in rows}
+        if owner_id not in members:
+            return []
+        return [name for npc_id, name, is_player in people if npc_id in members and npc_id != owner_id and not is_player]
+
+    def _apply_impressions(self, conv_id: int, owner_id: int, data: dict[str, Any], heard: list[Line],
+                           names: dict[int, str], others: list[str], game_time: float,
+                           result: ExtractionResult) -> None:
+        """Line-cited, capped relationship changes from the owner's own reading of the scene. Written once per
+        conversation and person: a retried job finds its earlier rows and adds nothing."""
+        items = data.get("impressions")
+        if not isinstance(items, list) or not items:
+            return
+        by_seq = {l.seq: l for l in heard}
+        by_name = {name.lower(): npc_id for npc_id, name in names.items()}
+        allowed = {by_name[n.lower()] for n in others if n.lower() in by_name}
+        reason_prefix = IMPRESSION_REASON.format(conv_id=conv_id)
+        try:
+            with self.store.transaction() as db:
+                timeline = db.execute("SELECT timeline_id FROM conversation WHERE conv_id = ?", (conv_id,)).fetchone()[0]
+                mem = db.execute(
+                    "SELECT m.mem_id FROM memory m JOIN memory_source s ON s.mem_id = m.mem_id JOIN utterance u"
+                    " ON u.utt_id = s.utt_id WHERE m.owner_id = ? AND u.conv_id = ? ORDER BY m.mem_id DESC LIMIT 1",
+                    (owner_id, conv_id)).fetchone()
+                done: set[int] = set()
+                for item in items:
+                    if not isinstance(item, dict):
+                        result.rejected.append(f"malformed impression: {item}")
+                        continue
+                    other = by_name.get(str(item.get("of", "")).strip().lower())
+                    line = by_seq.get(_as_int(item.get("line")))
+                    if other is None or other not in allowed:
+                        result.rejected.append(f"impression of someone not in the scene: {item}")
+                        continue
+                    if line is None or line.speaker_id not in (owner_id, other):
+                        result.rejected.append(f"impression not tied to a line by {names[owner_id]} or {names[other]}: {item}")
+                        continue
+                    deltas = {}
+                    for dim in IMPRESSION_DIMENSIONS:
+                        try:
+                            value = float(item.get(dim) or 0.0)
+                        except (TypeError, ValueError):
+                            continue
+                        value = max(-IMPRESSION_CAP, min(IMPRESSION_CAP, value))
+                        if abs(value) >= 0.005:
+                            deltas[dim] = round(value, 3)
+                    if not deltas or other in done:
+                        continue
+                    if db.execute("SELECT 1 FROM relationship_change WHERE from_id = ? AND to_id = ? AND reason LIKE ?",
+                                  (owner_id, other, reason_prefix + ":%")).fetchone():
+                        continue   # this conversation's impression of them was already written (a retried job)
+                    db.execute("INSERT OR IGNORE INTO relationship (from_id, to_id, status, updated_gt) VALUES (?,?,?,?)",
+                               (owner_id, other, "acquaintance", game_time))
+                    why = re.sub(r"\s+", " ", str(item.get("why") or "")).strip()[:120]
+                    db.execute("INSERT INTO relationship_change (timeline_id, from_id, to_id, deltas_json, cause_mem_id,"
+                               " reason, game_time) VALUES (?,?,?,?,?,?,?)",
+                               (timeline, owner_id, other, json.dumps(deltas), mem[0] if mem else None,
+                                f"{reason_prefix}: line {line.seq}" + (f": {why}" if why else ""), game_time))
+                    done.add(other)
+                    result.impressions += 1
+                    logger.log(23, f"Living World social: {names[owner_id]}'s view of {names[other]} changed {deltas}"
+                                   f" (line {line.seq}{': ' + why if why else ''})")
+        except Exception:
+            logger.exception("Living World: could not record scene impressions; the memories were kept")
 
     # ---- statements for an investigation (livingworld/evidence) ----
     def _evidence_in_play(self, owner_id: int, people: list[tuple[int, str, bool]]) -> tuple[list, bool]:

@@ -1732,3 +1732,33 @@ Mantella-Spell `Tools/LWCourier`, `LWCourier.esp`). Design and audit: https://cl
   answer). Conversation start sends `mantella_lw_courier_on` so the plugin learns the world and port.
 * Test: `debug courier write counsel` (also royal, military, invitation, warning, emergency, private, personal),
   `debug courier status`, `debug courier tick`. Report: `python -m livingworld.courier.report --db <World>.sqlite`.
+
+## Autonomous NPC social scenes (`livingworld/social/scenes/`, slice S1)
+
+Plan doc: https://claude.ai/artifact/1uzNQCPqoLCtYb7uLwihcQ. **Off unless `MANTELLA_LW_SOCIAL=1`.** Migration 042
+(`social_scene`, `social_scene_member`, at most one open scene per timeline, view `v_social_pair_last`). Game side:
+Mantella-Spell `MantellaConversation.psc` (`LivingWorldSceneStepBack`).
+
+* **Start:** in a talk with two NPCs, the player says "I'll leave you two to talk" (or "talk amongst yourselves", "I'll
+  step back", "you two should get acquainted"). The NPCs answer in a few words; the player-talk reply then carries
+  `mantella_lw_scene_step_back` and the game takes the player out. Mantella goes radiant; the scene opens. More NPCs
+  than `MANTELLA_LW_SOCIAL_MAX_PARTICIPANTS` (2 for now) or a child present: refused.
+* **Turns:** each line is its own AI call through GroupTurn, with the speaker's own prompt (bio, memories, their own
+  view of the others from `v_relationship`), never the upstream radiant prompt that holds everyone's bios. Who speaks
+  is decided by rules (`scoring.py`, no AI call): initiative from traits, mood, relationship, being addressed, the
+  subject, fairness, a seeded chance, times engagement. Below 0.3 nobody speaks; two silent rounds end the scene.
+* **Tags** (cut before the voice, like the mood tag): `<scene pass>`, `<scene topic WORDS>`, `<scene leave REASON>`
+  (then a parting line and Mantella's remove-character action).
+* **End:** line cap (`MANTELLA_LW_SOCIAL_MAX_LINES`, 16), time cap (`_MAX_DURATION`, 360 s), quiet, someone left, a
+  save load (`reload`), the flag switched off, the conversation closing. Casting Mantella on one of them brings the
+  player back in and suspends the scene; stepping back again resumes it.
+* **Memory:** per-NPC extraction as usual, on the scene's own timeline. For scene members it also asks for
+  impressions of the others, each tied to a line the person said or heard; written as `relationship_change` with
+  reason `social_scene conv N`, at most 0.08 per dimension, once per conversation. Talking together alone changes
+  nothing.
+* **Records:** `world_event` `social.scene_start/suspend/resume/leave/end`; with `MANTELLA_LW_SOCIAL_DEBUG=1`
+  every speaker choice is logged with its scores and written to `decision_trace`. Pair cooldown
+  (`MANTELLA_LW_SOCIAL_COOLDOWN`, 24 game hours) is read by `manager.cooldown_ok` for NPC-started scenes (S3).
+
+In game (flag on): talk to Gerdur and Hod together, say "I'll leave you two to talk", step away. They should talk a
+few lines each and stop by themselves; casting on Gerdur brings you back in.
