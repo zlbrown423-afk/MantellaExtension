@@ -322,6 +322,8 @@ class LivingWorld:
         self._courier_seen: set[tuple] = set()           # (conv_id, npc_id) whose courier meeting was settled
         self._courier_lines: dict[tuple, list[str]] = {} # (conv_id, npc_id) -> the sender's courier prompt lines
         self._gov_give_ledger = False                    # the post was accepted: hand the Court Ledger over with the next line
+        from livingworld.social.scenes.manager import SceneDesk
+        self._scenes = SceneDesk(self)   # autonomous social scenes (livingworld/social/scenes); OFF unless MANTELLA_LW_SOCIAL=1
         self.law = enabled and law_enabled()       # legal code + legal knowledge by role (livingworld/law); OFF unless MANTELLA_LW_LAW=1
         self._squad_notes: list[str] = []          # for the dialogue model with the player's next line
         self._squad_seen: tuple[int, str] | None = None   # (conversation, player line) already read for squad words
@@ -591,6 +593,11 @@ class LivingWorld:
                               float(request[KEY_LOADED_GAME_DAYS]))
         if not result.repeated:
             self._after_load = True
+            try:
+                self._scenes.game_loaded()   # no social scene carries on across a save load
+            except Exception:
+                self.errors += 1
+                logger.exception("Living World: could not end the social scene after a load; carrying on")
             if result.branched:
                 logger.log(23, f"Living World: an older save was loaded (game day {request[KEY_LOADED_GAME_DAYS]:.2f}); "
                                f"NPCs now forget everything after it (timeline {result.timeline_id}).")
@@ -741,6 +748,11 @@ class LivingWorld:
     def participants_changed(self, context: Any) -> None:
         if self.conv_id is not None and context is self._context:
             self._sync(context)
+            try:
+                self._scenes.participants_changed(context, self.conv_id)
+            except Exception:
+                self.errors += 1
+                logger.exception("Living World: could not update the social scene; carrying on")
 
     @_never_raises
     def npc_line(self, sentence: Any, context: Any) -> None:
@@ -903,6 +915,12 @@ class LivingWorld:
                 logger.exception("Living World: could not file the written guard report; carrying on")
         if self.squad and self.store is not None:
             self._squad_end(game_days)
+        try:
+            self._scenes.conversation_closed(game_days if game_days is not None else
+                                             getattr(context or self._context, "game_days", None))
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not close the social scene; carrying on")
         self._log_conversation_cost()
         self._close(game_days)
 
@@ -2439,13 +2457,20 @@ class LivingWorld:
     @_never_raises
     def mood_filter(self, character: Any, characters: Any) -> "moods.MoodFilter | None":
         """A filter that cuts mood tags out of ``character``'s streamed reply, or None when the meter is off."""
-        if not self.mood_meter or character.is_player_character or not self.handles_turn(characters):
+        if character.is_player_character or not self.handles_turn(characters):
+            return None
+        if not characters.contains_player_character():   # a social scene turn: scene tags, not mood tags
+            return self._scenes.tag_filter(character)
+        if not self.mood_meter:
             return None
         return moods.MoodFilter(lambda mood: self._mood_seen(character, mood))
 
     @_never_raises
     def mood_messages(self, messages: Any, character: Any) -> Any:
         """The messages for this NPC's AI call, with a reminder to open with a mood tag (never stored)."""
+        context = self._context
+        if context is not None and not context.npcs_in_conversation.contains_player_character():
+            return messages   # a social scene turn: its note already explains the scene tag
         try:
             return moods.with_reminder(messages, character.name)
         except Exception:
@@ -3475,9 +3500,49 @@ class LivingWorld:
         return self._context
 
     def handles_turn(self, characters: Any) -> bool:
-        """Living World generates the turn when a conversation with the player is open."""
-        return (self.enabled and self.conv_id is not None and self._context is not None
-                and characters.contains_player_character())
+        """Living World generates the turn when a conversation with the player is open, and every turn of a
+        social scene (NPCs talking among themselves after the player stepped back)."""
+        if not (self.enabled and self.conv_id is not None and self._context is not None):
+            return False
+        if characters.contains_player_character():
+            return True
+        return self._scene_turn_ready()
+
+    def _scene_turn_ready(self) -> bool:
+        try:
+            return self._scenes.is_active(self._context) and self._scenes._speaker is not None
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not check the social scene; leaving the turn to Mantella")
+            return False
+
+    # ---- social scenes (livingworld/social/scenes) ----
+    @_never_raises
+    def scene_turn(self, npcs: list) -> Any:
+        """Group talk: the plan for a social scene turn (the speaker the coordinator chose). None = not a scene."""
+        if not self._scene_turn_ready():
+            return None
+        return self._scenes.turn_plan(npcs)
+
+    @_never_raises
+    def scene_next(self, context: Any) -> bool | None:
+        """Mantella asks what happens next in a conversation without the player. None: not a scene (Mantella's own
+        radiant behaviour); False: the scene is over; True: a speaker was chosen."""
+        if context is not self._context or self.conv_id is None:
+            return None
+        return self._scenes.next_turn(context)
+
+    @_never_raises
+    def social_notes(self, text: str, context: Any) -> list[str]:
+        """The player's line: a step back ("I'll leave you two to talk") starts a social scene once the NPCs answer."""
+        if context is not self._context or self.conv_id is None or debug_lines.is_debug(text or ""):
+            return []
+        return self._scenes.step_back_note(text, context)
+
+    @_never_raises
+    def player_turn_keys(self) -> dict[str, Any]:
+        """Extra keys for the player-talk reply (the NPCs have finished; the player's turn)."""
+        return self._scenes.player_turn_keys()
 
     def run_turn(self, chat_manager: Any, messages: Any, characters: Any, queue: Any, actions: list,
                  tools: list | None, game: Any) -> None:

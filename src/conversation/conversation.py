@@ -116,6 +116,7 @@ class Conversation:
             new_character (Character): the character to add or update
         """
         characters_removed_by_update = self.__context.add_or_update_characters(new_character, len(self.__messages))
+        characters_removed_by_update = [c for c in characters_removed_by_update if not c.is_player_character] # LIVINGWORLD PATCH: social scenes, the player stepping back is not an NPC leaving
         if len(characters_removed_by_update) > 0:
             self.__save_conversation(is_reload=True, departed_npcs=characters_removed_by_update)
 
@@ -188,6 +189,17 @@ class Conversation:
                 self.__output_manager.clear_end_conversation_requested()
                 self.initiate_end_sequence()
                 return comm_consts.KEY_REPLYTYPE_NPCTALK, None
+            lw_scene = self.__lw_scene_next() # LIVINGWORLD PATCH: social scenes, NPCs talking among themselves
+            if lw_scene is False: # LIVINGWORLD PATCH: the scene is over
+                self.initiate_end_sequence() # LIVINGWORLD PATCH
+                return comm_consts.KEY_REPLYTYPE_NPCTALK, None # LIVINGWORLD PATCH
+            if lw_scene is True: # LIVINGWORLD PATCH: the coordinator chose who speaks; no prompt text for them to answer
+                scene_message = UserMessage(self.__context.config, "", "", True) # LIVINGWORLD PATCH
+                scene_message.is_multi_npc_message = False # LIVINGWORLD PATCH
+                scene_message = self.update_game_events(scene_message) # LIVINGWORLD PATCH: what happened meanwhile
+                self.__messages.add_message(scene_message) # LIVINGWORLD PATCH
+                self.__start_generating_npc_sentences() # LIVINGWORLD PATCH
+                return comm_consts.KEY_REPLYTYPE_NPCTALK, None # LIVINGWORLD PATCH
             #Ask the conversation type here, if we should end the conversation
             if self.__conversation_type.should_end(self.__context, self.__messages):
                 self.initiate_end_sequence()
@@ -212,6 +224,13 @@ class Conversation:
                                 return self.__interrupt_response()
                             time.sleep(0.01)
                     return comm_consts.KEY_REPLYTYPE_PLAYERTALK, None
+
+    def __lw_scene_next(self) -> bool | None: # LIVINGWORLD PATCH: social scenes
+        """None: not a social scene. False: the scene is over. True: an NPC was chosen to speak."""
+        living_world = getattr(self.__output_manager, "living_world", None)
+        if living_world is None or self.__context.npcs_in_conversation.contains_player_character():
+            return None
+        return living_world.scene_next(self.__context)
 
     def __lw_party_continue(self) -> UserMessage | None: # LIVINGWORLD PATCH: party command
         """A stand-in line so a companion who speaks for the player can go on without waiting for the player."""
@@ -379,6 +398,9 @@ class Conversation:
             party_notes = living_world.party_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: party command, who speaks for the player
             if party_notes: # LIVINGWORLD PATCH
                 new_message.add_event(party_notes) # LIVINGWORLD PATCH
+            social_notes = living_world.social_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: social scenes, the player steps back
+            if social_notes: # LIVINGWORLD PATCH
+                new_message.add_event(social_notes) # LIVINGWORLD PATCH
             scene_notes = living_world.scene_notes(self.__context) if living_world is not None else None # LIVINGWORLD PATCH: answer from inside a running intimate scene
             if scene_notes: # LIVINGWORLD PATCH
                 new_message.add_event(scene_notes) # LIVINGWORLD PATCH
