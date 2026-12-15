@@ -1,0 +1,15 @@
+{
+  "_about": "Doctrine presets for livingworld/tactics: how a kind of leader weighs the odds. Each value 0..1. caution = how much they fear losing; aggression = how readily they fight; ambition = how much they want a win or a prize (glory, a prisoner, loot); discipline = how well they keep to orders and hold together (disciplined troops neither bolt nor charge rashly); desperation = how little they have to lose (desperate people neither retreat nor bargain much). prefers_detention: given the chance, they take people alive. A named commander may override any value in livingworld/crisis/data/crisis.json. Starting points, tuned by playing.",
+  "presets": {
+    "cautious_commander":  {"caution": 0.8, "aggression": 0.3, "ambition": 0.3, "discipline": 0.8, "desperation": 0.1, "prefers_detention": false},
+    "ambitious_officer":   {"caution": 0.3, "aggression": 0.65, "ambition": 0.85, "discipline": 0.55, "desperation": 0.1, "prefers_detention": false},
+    "desperate_bandit":    {"caution": 0.25, "aggression": 0.6, "ambition": 0.4, "discipline": 0.15, "desperation": 0.9, "prefers_detention": false},
+    "bandit":              {"caution": 0.45, "aggression": 0.55, "ambition": 0.5, "discipline": 0.2, "desperation": 0.3, "prefers_detention": false},
+    "town_guard":          {"caution": 0.5, "aggression": 0.45, "ambition": 0.3, "discipline": 0.7, "desperation": 0.1, "prefers_detention": true},
+    "thalmor_justiciar":   {"caution": 0.55, "aggression": 0.5, "ambition": 0.6, "discipline": 0.85, "desperation": 0.05, "prefers_detention": true},
+    "thalmor_soldier":     {"caution": 0.5, "aggression": 0.5, "ambition": 0.4, "discipline": 0.8, "desperation": 0.05, "prefers_detention": true},
+    "stormcloak_soldier":  {"caution": 0.35, "aggression": 0.65, "ambition": 0.5, "discipline": 0.6, "desperation": 0.15, "prefers_detention": false},
+    "legionnaire":         {"caution": 0.5, "aggression": 0.5, "ambition": 0.4, "discipline": 0.85, "desperation": 0.05, "prefers_detention": true},
+    "civilian":            {"caution": 0.9, "aggression": 0.1, "ambition": 0.1, "discipline": 0.2, "desperation": 0.1, "prefers_detention": false}
+  }
+}

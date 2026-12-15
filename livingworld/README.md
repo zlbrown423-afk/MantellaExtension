@@ -1762,3 +1762,39 @@ Mantella-Spell `MantellaConversation.psc` (`LivingWorldSceneStepBack`).
 
 In game (flag on): talk to Gerdur and Hod together, say "I'll leave you two to talk", step away. They should talk a
 few lines each and stop by themselves; casting on Gerdur brings you back in.
+
+## The Whiterun Crisis: Embassy Fallout (`livingworld/crisis/`, `livingworld/tactics/`, migration 045, Milestone 1)
+
+Design: https://claude.ai/artifact/HoxtUL8WY6LJHNbkKadK7Z. OFF unless `MANTELLA_LW_CRISIS=1`; test commands follow
+`MANTELLA_LW_CRISIS_DEBUG` (on with the crisis unless 0); companion capture follows
+`MANTELLA_LW_CRISIS_COMPANION_CAPTURE` (on unless 0; chance in `crisis/data/crisis.json`). Server only so far: the
+game plugin (`LWCrisis.esp`: envoys, camp, patrols, wagons, prisoners) is Milestone 2 onward.
+
+- **Faction stances** (`faction_stance_change`, `v_faction_stance`): how the Thalmor, Empire, Stormcloaks, Whiterun and
+  Plains Wardens regard each other and the player (regard, trust, respect, grievance), each change with a reason and
+  an event. Person-level views stay in relationship/standing/political_position.
+- **Crisis phase and pressure** (`crisis_change`, `v_crisis`): dormant, diplomatic, presence, hostilities, settled,
+  ended. `director.catch_up` works each day once per conversation (at most 14): cooling, heat while Whiterun holds a
+  Thalmor envoy or Elenwen, phase moves only with enough pressure, a minimum stay and a cause the player made; real
+  fighting starts hostilities, terms settle it from any phase, low pressure steps it back.
+- **Thalmor moves** (`crisis_move`, `v_crisis_move`): at most one planned move a day plus offers of talks in every
+  phase. An assault is only planned if the field commander's doctrine likes the odds (`tactics`).
+- **Captives** (`detainee`, `v_detainee`): always the original npc row; status, site, guards, failed rescues, follower
+  state and open recovery routes. A row without a way back is refused (`detention.NoRoute`); a failed rescue moves the
+  prisoner down the captor's chain; a companion is released by the captor after 10 days (5 after a failed rescue);
+  `ensure_leads` gives a believable person (Irileth, the Jarl, family) a true lead after 2 days.
+- **Memory**: everything is a `crisis.<kind>` world event with witnesses, first-person memories, relationship changes
+  and spreadable claims in the existing tables; prompts (`crisis/prompts.py`) show a figure only their own side's line
+  and prisoners, a captive their captivity, family a missing relative, a lead holder their lead.
+- **The embassy** (`crisis/seed.py`, `crisis/data/embassy_seed.json`): `debug crisis seed [day N]` or
+  `python -m livingworld.crisis.seed --world <db> [--at N] [--apply]` (dry run on a copy by default; verified backup
+  before `--apply`). `python -m livingworld.crisis.recover --world <db> [--conversations <folder>]` reads what the
+  playthrough remembers (read-only, immutable).
+- **Tactics** (`livingworld/tactics`): perception (only what one observer can see), assessment (odds and confidence),
+  decision (engage, detain, intimidate, negotiate, shadow, ambush, call reinforcements, retreat, avoid) from doctrine
+  presets, commanders or a person's traits. Pure functions; `doctrine.wire` gives the six integers the game will read.
+
+Test commands: `debug crisis status | seed [day N] | tick | moves | odds <preset> | negotiate | concede | refuse |
+threaten | detain envoy | release envoy | detain elenwen | release elenwen | agree | killed thalmor | repelled |
+capture <name> [companion] [at camp] | rescue <name> | fail <name> | release <name> | home <name>`.
+Tests: `tests/livingworld/test_crisis.py`, `tests/livingworld/test_tactics.py`.

@@ -1,0 +1,16 @@
+{
+  "_about": "The embassy incident as it happened in this playthrough, for `python -m livingworld.crisis.seed` or the in-game test command 'debug crisis seed'. The game never recorded it (no vanilla quest stage is read), so this file is the record. Edit the words to match what really happened before applying it. 'at' = the game day it happened (as Living World counts days; the recovery scan suggests one), or null for 'now'. Each person in 'present' gets their own first-person memory, and only they do; everyone else can only hear of it through gossip, reports or letters. People Living World has not met yet get their memory the first time they are met.",
+  "at": null,
+  "location": "Thalmor Embassy",
+  "present": [
+    {"key": "ulfric", "memory": "I led my soldiers through the gate of the Thalmor Embassy with the Dragonborn at my side. We had them. Then the Dragonborn ordered a ceasefire and the killing stopped. I let it stand, for now, but I want to see what this mercy buys us.",
+     "toward_player": {"respect": 0.08, "trust": -0.03}},
+    {"key": "galmar", "memory": "We broke the Thalmor Embassy's gate. The Dragonborn called a halt before we finished the job. I'd have finished it.",
+     "toward_player": {"respect": 0.05, "trust": -0.05}},
+    {"key": "elenwen", "memory": "Ulfric Stormcloak's rabble breached my embassy, and the Dragonborn was with them. When my people were at their mercy, the Dragonborn ordered a ceasefire instead. I do not mistake it for friendship. I will remember the insult and the restraint both, and I will learn what the Dragonborn wants.",
+     "toward_player": {"respect": 0.12, "trust": 0.02, "affinity": -0.1}}
+  ],
+  "claim": "stormed the Thalmor Embassy beside Ulfric Stormcloak's soldiers, then ordered a ceasefire and spared the Thalmor inside",
+  "intent": "to bring Elenwen to Dragonsreach to talk with Ulfric Stormcloak and General Tullius, with the Dragonborn as an independent mediator; if the talks fail, Elenwen may be held in Whiterun",
+  "intent_known_by": ["ulfric", "elenwen"]
+}
