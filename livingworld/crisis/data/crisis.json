@@ -1,0 +1,112 @@
+{
+  "_about": "The Whiterun Crisis (livingworld/crisis). Starting points, tuned by playing. parties = the powers whose stance is kept. stances = how each power regards the others before anything happens (dimension values -1..1; grievance 0..1). effects = what each recorded decision or event does: pressure (how hard the Thalmor push, 0..1) and stance moves, each 'from>to.dimension'. phases = the rules for moving between phases: a phase is only entered with enough pressure, after a minimum stay in the one before, and (for presence and hostilities) a cause the player made. moves = what the Thalmor may decide to do in each phase. commanders = the leaders whose doctrine (livingworld/tactics) shapes those decisions. detention = where prisoners are kept and moved to after a failed rescue, and the guarantees that nobody is lost for good.",
+  "crisis_key": "whiterun",
+  "parties": {
+    "thalmor": "the Thalmor",
+    "empire": "the Empire",
+    "stormcloaks": "the Stormcloaks",
+    "whiterun": "Whiterun",
+    "wardens": "the Plains Wardens",
+    "player": "the Dragonborn"
+  },
+  "stances": {
+    "thalmor>player":      {"regard": -0.2, "trust": -0.3, "respect": 0.1, "grievance": 0.0},
+    "thalmor>whiterun":    {"regard": -0.1, "trust": -0.2, "respect": 0.0, "grievance": 0.0},
+    "thalmor>stormcloaks": {"regard": -0.9, "trust": -0.9, "respect": 0.2, "grievance": 0.5},
+    "thalmor>empire":      {"regard": 0.1, "trust": -0.2, "respect": 0.3, "grievance": 0.0},
+    "whiterun>thalmor":    {"regard": -0.4, "trust": -0.4, "respect": 0.2, "grievance": 0.0},
+    "whiterun>player":     {"regard": 0.2, "trust": 0.1, "respect": 0.3, "grievance": 0.0},
+    "empire>thalmor":      {"regard": -0.4, "trust": -0.5, "respect": 0.4, "grievance": 0.2},
+    "empire>player":       {"regard": 0.0, "trust": 0.0, "respect": 0.2, "grievance": 0.0},
+    "stormcloaks>thalmor": {"regard": -0.95, "trust": -0.95, "respect": 0.1, "grievance": 0.8},
+    "stormcloaks>player":  {"regard": 0.2, "trust": 0.1, "respect": 0.3, "grievance": 0.0}
+  },
+  "effects": {
+    "embassy_ceasefire":   {"pressure": 0.3, "say": "stormed the Thalmor Embassy beside Ulfric's men, then called a ceasefire",
+                            "stance": {"thalmor>player.respect": 0.2, "thalmor>player.grievance": 0.3, "thalmor>player.trust": 0.05,
+                                       "thalmor>stormcloaks.grievance": 0.4, "stormcloaks>player.respect": 0.1,
+                                       "stormcloaks>player.trust": -0.05, "thalmor>whiterun.grievance": 0.05}},
+    "negotiate":           {"pressure": -0.08, "say": "talked terms with the Thalmor",
+                            "stance": {"thalmor>player.trust": 0.05, "thalmor>player.respect": 0.03}},
+    "concede":             {"pressure": -0.15, "say": "gave the Thalmor part of what they demanded",
+                            "stance": {"thalmor>player.regard": 0.06, "thalmor>player.grievance": -0.1, "stormcloaks>player.trust": -0.08,
+                                       "thalmor>player.respect": -0.04}},
+    "refuse":              {"pressure": 0.1, "say": "refused the Thalmor's demands", "cause": true,
+                            "stance": {"thalmor>player.regard": -0.05, "thalmor>player.grievance": 0.05, "stormcloaks>player.trust": 0.04}},
+    "threaten":            {"pressure": 0.12, "say": "threatened the Thalmor envoys", "cause": true,
+                            "stance": {"thalmor>player.respect": 0.05, "thalmor>player.regard": -0.08, "thalmor>player.grievance": 0.05}},
+    "detain_envoy":        {"pressure": 0.25, "say": "had a Thalmor envoy detained in Whiterun", "cause": true,
+                            "stance": {"thalmor>player.grievance": 0.3, "thalmor>player.regard": -0.2, "thalmor>player.trust": -0.2,
+                                       "thalmor>whiterun.grievance": 0.2, "thalmor>player.respect": 0.05, "stormcloaks>player.respect": 0.05}},
+    "release_envoy":       {"pressure": -0.12, "say": "released the detained Thalmor envoy",
+                            "stance": {"thalmor>player.grievance": -0.15, "thalmor>player.trust": 0.08}},
+    "detain_elenwen":      {"pressure": 0.4, "say": "had Elenwen herself detained in Whiterun", "cause": true,
+                            "stance": {"thalmor>player.grievance": 0.5, "thalmor>whiterun.grievance": 0.4, "thalmor>player.regard": -0.3,
+                                       "empire>player.trust": -0.15, "stormcloaks>player.respect": 0.15, "thalmor>player.respect": 0.1}},
+    "release_elenwen":     {"pressure": -0.2, "say": "let Elenwen go",
+                            "stance": {"thalmor>player.grievance": -0.2, "empire>player.trust": 0.08, "stormcloaks>player.trust": -0.08}},
+    "agreement":           {"pressure": -0.3, "say": "reached terms with the Thalmor", "settles": true,
+                            "stance": {"thalmor>player.trust": 0.1, "thalmor>whiterun.grievance": -0.15, "thalmor>player.grievance": -0.15}},
+    "thalmor_killed":      {"pressure": 0.15, "say": "killed Thalmor soldiers", "cause": true, "fighting": true,
+                            "stance": {"thalmor>player.grievance": 0.1, "thalmor>player.respect": 0.04, "thalmor>whiterun.grievance": 0.05}},
+    "whiterun_attacked":   {"pressure": 0.05, "say": "Thalmor soldiers attacked Whiterun's people", "fighting": true,
+                            "stance": {"whiterun>thalmor.regard": -0.2, "whiterun>thalmor.grievance": 0.3, "whiterun>thalmor.trust": -0.1}},
+    "civilian_taken":      {"pressure": 0.03, "say": "the Thalmor took someone from Whiterun",
+                            "stance": {"whiterun>thalmor.grievance": 0.2, "whiterun>thalmor.regard": -0.15}},
+    "prisoner_rescued":    {"pressure": 0.06, "say": "freed a prisoner of the Thalmor",
+                            "stance": {"thalmor>player.grievance": 0.05, "thalmor>player.respect": 0.06, "whiterun>player.regard": 0.08,
+                                       "whiterun>player.trust": 0.05}},
+    "prisoner_negotiated": {"pressure": -0.05, "say": "talked a prisoner free from the Thalmor",
+                            "stance": {"thalmor>player.trust": 0.04, "whiterun>player.regard": 0.06, "whiterun>thalmor.grievance": -0.05}},
+    "prisoners_treated_well": {"pressure": -0.03, "say": "treated Thalmor prisoners decently",
+                            "stance": {"thalmor>player.trust": 0.05, "thalmor>player.respect": 0.02}},
+    "prisoners_mistreated": {"pressure": 0.08, "say": "mistreated Thalmor prisoners", "cause": true,
+                            "stance": {"thalmor>player.grievance": 0.15, "thalmor>player.regard": -0.1}},
+    "thalmor_repelled":    {"pressure": -0.1, "say": "drove a Thalmor attack off Whiterun", "fighting": true,
+                            "stance": {"thalmor>whiterun.respect": 0.1, "thalmor>player.respect": 0.08, "whiterun>player.regard": 0.1}},
+    "commander_captured":  {"pressure": 0.1, "say": "captured a Thalmor commander", "cause": true,
+                            "stance": {"thalmor>player.respect": 0.1, "thalmor>player.grievance": 0.15}}
+  },
+  "phases": {
+    "pressure_floor": 0.15,
+    "daily_cooling": 0.02,
+    "held_heat": {"elenwen": 0.03, "envoy": 0.015, "commander": 0.01},
+    "presence":    {"min_pressure": 0.45, "min_days_in_diplomatic": 5, "needs_cause": true},
+    "hostilities": {"min_pressure": 0.75, "min_days_in_presence": 4, "needs_cause": true},
+    "step_back":   {"max_pressure": 0.3, "days": 3},
+    "settle_after_agreement_days": 0
+  },
+  "moves": {
+    "first_envoy_after_days": 2,
+    "one_per_days": 1,
+    "patrol_every_days": 2,
+    "capture_every_days": 5,
+    "max_held_civilians": 3,
+    "talks_every_days": 5,
+    "assault_cooldown_days": 7
+  },
+  "commanders": {
+    "elenwen":  {"name": "Elenwen", "role": "First Emissary", "preset": "cautious_commander", "caution": 0.75, "ambition": 0.7, "prefers_detention": true},
+    "field":    {"name": "Justiciar Captain Taarenwe", "role": "commander of the Thalmor detachment near Whiterun", "preset": "thalmor_justiciar"}
+  },
+  "forces": {
+    "_about": "Numbers only, for decisions made while the player is away. The game owns the real bodies.",
+    "thalmor_envoy_party": 3,
+    "thalmor_camp": 6,
+    "thalmor_patrol": 3,
+    "whiterun_gate_guards": 4,
+    "whiterun_city_guards": 12
+  },
+  "detention": {
+    "sites": {
+      "thalmor_camp_whiterun": "the Thalmor camp on the Whiterun plains",
+      "northwatch_keep": "Northwatch Keep",
+      "dragonsreach_dungeon": "the Dragonsreach dungeon"
+    },
+    "thalmor_transfer_chain": ["thalmor_camp_whiterun", "northwatch_keep"],
+    "companion_release_days": 10,
+    "companion_release_days_after_failed_rescue": 5,
+    "companion_capture": {"enabled": true, "chance": 0.05, "_about": "chance per crisis encounter the companion is part of and loses; uncommon on purpose; the game also needs the plugin toggle"},
+    "max_guards": 8
+  }
+}

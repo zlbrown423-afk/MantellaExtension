@@ -55,6 +55,7 @@ from livingworld.company import company_debug_enabled, company_enabled
 from livingworld.intel import intel_debug_enabled, intel_enabled
 from livingworld.governance import governance_debug_enabled, governance_enabled
 from livingworld.courier import courier_debug_enabled, courier_enabled
+from livingworld.crisis import crisis_debug_enabled, crisis_enabled
 from livingworld.intel import debug as intel_debug
 from livingworld.continuity import continuity_enabled, service as continuity
 from livingworld.continuity import resume as conv_resume
@@ -319,6 +320,9 @@ class LivingWorld:
         self._gov_desk = None                            # this conversation's open question at the steward's desk
         self.courier = enabled and courier_enabled()     # the courier network (livingworld/courier); OFF unless MANTELLA_LW_COURIER=1
         self.courier_debug = enabled and courier_debug_enabled()
+        self.crisis = enabled and crisis_enabled()       # the Whiterun Crisis (livingworld/crisis); OFF unless MANTELLA_LW_CRISIS=1
+        self.crisis_debug = enabled and crisis_debug_enabled()
+        self._crisis_refreshed: int | None = None        # conv_id whose crisis days were worked
         self._courier_seen: set[tuple] = set()           # (conv_id, npc_id) whose courier meeting was settled
         self._courier_lines: dict[tuple, list[str]] = {} # (conv_id, npc_id) -> the sender's courier prompt lines
         self._gov_give_ledger = False                    # the post was accepted: hand the Court Ledger over with the next line
@@ -886,6 +890,12 @@ class LivingWorld:
                 result = courier_debug.run(db, command, npc_id, context.game_days)
             if result:
                 logger.log(23, f"Living World courier test command: {result}")
+        if self.crisis_debug and hidden:
+            from livingworld.crisis import debug as crisis_debug
+            with self.store.transaction() as db:
+                result = crisis_debug.run(db, command, npc_id, context.game_days)
+            if result:
+                logger.log(23, f"Living World crisis test command: {result}")
         if self.diplomacy_debug and hidden:
             present_ids = [self._npc_ids.get(c.ref_id) or self._register(c, context.game_days)
                            for c in context.npcs_in_conversation.get_all_characters()]
@@ -1014,6 +1024,7 @@ class LivingWorld:
         self._refresh_diplomacy(now, list(present))
         self._refresh_evidence(now)
         self._refresh_courier(now, list(present))
+        self._refresh_crisis(now, list(present))
         scene = self._scene(player_id, player.name if player else "the player", list(present))
         blocks = []
         for character in characters:
@@ -1116,6 +1127,10 @@ class LivingWorld:
             if court:
                 blocks.append(f"The court's business at Dragonsreach, and {character.name} (from the court's records):\n"
                               + "\n".join(f"- {line}" for line in court))
+            crisis = self._crisis_lines(npc_id, character.name, player.name if player is not None else "the player", now)
+            if crisis:
+                blocks.append(f"The Thalmor and Whiterun, and {character.name} (only what {character.name} knows or "
+                              f"lived; never share another person's private part):\n" + "\n".join(f"- {line}" for line in crisis))
             intel = self._intel_lines(npc_id, list(present), player_id, now)
             if intel:
                 blocks.append(f"Intelligence {character.name} holds for their network (confidential; see who may hear "
@@ -1965,6 +1980,38 @@ class LivingWorld:
         except Exception:
             self.errors += 1
             logger.exception("Living World: Wardens prompt lines failed; carrying on")
+            return []
+
+    # ---- the Whiterun Crisis (livingworld/crisis) ----
+    def _refresh_crisis(self, now: float, present: list[int]) -> None:
+        """Once per conversation: the embassy memory for anyone present at it met for the first time, then the days
+        that have passed (crisis/director.py)."""
+        if not self.crisis or self.store is None or self._crisis_refreshed == self.conv_id:
+            return
+        self._crisis_refreshed = self.conv_id
+        try:
+            from livingworld.crisis import director as crisis_director, seed as crisis_seed
+            with self.store.transaction() as db:
+                for npc_id in present:
+                    if crisis_seed.attach_pending(db, npc_id, now):
+                        logger.log(23, f"Living World crisis: gave npc {npc_id} their memory of the embassy")
+                done = crisis_director.catch_up(db, now)
+            for line in done:
+                logger.log(23, f"Living World crisis: {line}")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: crisis catch-up failed; carrying on")
+
+    def _crisis_lines(self, npc_id: int, name: str, player_name: str, now: float) -> list[str]:
+        if not self.crisis or self.store is None:
+            return []
+        try:
+            from livingworld.crisis import prompts as crisis_prompts
+            with self.store.reading() as db:
+                return crisis_prompts.lines(db, npc_id, name, player_name, now)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: crisis prompt lines failed; carrying on")
             return []
 
     # ---- autonomous information exchange (livingworld/intel) ----

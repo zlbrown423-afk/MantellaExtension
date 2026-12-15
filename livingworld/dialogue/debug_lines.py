@@ -40,7 +40,7 @@ _PREFIXES = (("debug",), ("debugg",), ("debuggy",), ("debugs",), ("debugged",), 
              ("rogue",), ("the", "rogue"), ("de", "rogue"), ("debut",), ("de", "bog"))
 # The word right after the prefix must start one of the command families, so "the bug bit me" is speech.
 _FAMILIES = {"guard", "face", "profile", "charter", "diplomacy", "wardens", "warden",
-             "intel", "intelligence", "territory"}
+             "intel", "intelligence", "territory", "crisis"}
 _ALIASES = {"guards": "guard", "gard": "guard", "garde": "guard", "territories": "territory",
             "terrortory": "territory", "teritory": "territory"}
 # How speech recognition writes "thane" (user 2026-11-18: "bain", "fien"). Read as "thane" only as the guard verb.
@@ -75,6 +75,8 @@ def _vocabulary() -> set[str]:
     words |= set(intel_debug.COMMANDS)
     from livingworld.territory import debug as territory_debug
     words |= set(territory_debug.COMMANDS)
+    from livingworld.crisis import debug as crisis_debug
+    words |= set(crisis_debug.COMMANDS)
     words |= _FAMILIES | {"camp", "road", "brawl", "theft"}
     for o in O.orgs():
         words |= {o.hold.lower(), o.key.split("_")[0]} | {r.key for r in o.ranks}
@@ -114,9 +116,11 @@ def _parses(line: str) -> bool:
     from livingworld.wardens import debug as wardens_debug
     from livingworld.intel import debug as intel_debug
     from livingworld.territory import debug as territory_debug
+    from livingworld.crisis import debug as crisis_debug
     return any(p(line) is not None for p in (guard_debug.parse, face_test.parse,
                                              personality_debug.parse, lordship_debug.parse, diplomacy_debug.parse,
-                                             wardens_debug.parse, intel_debug.parse, territory_debug.parse))
+                                             wardens_debug.parse, intel_debug.parse, territory_debug.parse,
+                                             crisis_debug.parse))
 
 
 def command_text(text: str | None) -> str | None:
