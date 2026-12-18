@@ -32,9 +32,12 @@ def actor_field(actor_json: dict[str, Any]) -> str:
 
 
 def seen(actor_json: dict[str, Any], distance_m: float, los: bool = True, rank_to_actor: int | None = 0,
-         rank_to_target: int | None = 0) -> str:
+         rank_to_target: int | None = 0, angle: float | None = None, asleep: bool = False) -> str:
     rank = lambda r: "" if r is None else str(r)  # noqa: E731
-    return f"{distance_m:.1f}^{1 if los else 0}^{rank(rank_to_actor)}^{rank(rank_to_target)}^{actor_field(actor_json)}"
+    sight = f"{1 if los else 0}"
+    if angle is not None or asleep:   # newer builds: facing angle and sleep (perception/senses.py)
+        sight += f";{'' if angle is None else angle};{1 if asleep else 0}"
+    return f"{distance_m:.1f}^{sight}^{rank(rank_to_actor)}^{rank(rank_to_target)}^{actor_field(actor_json)}"
 
 
 def grab(actor_json: dict[str, Any], target_json: dict[str, Any], node: str | None, seconds: float,

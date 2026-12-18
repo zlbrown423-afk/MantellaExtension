@@ -58,7 +58,7 @@ def _bare(db, person: AttireNow) -> str:
 
 
 def lines_for(db, npc_id: int, name: str, now_gt: float, present: dict[int, str],
-              attire: dict[int, AttireNow]) -> list[str]:
+              attire: dict[int, AttireNow], nearby: list | None = None) -> list[str]:
     """Prompt lines for ``npc_id``. ``present`` maps everyone in the conversation (player included) to names."""
     lines: list[str] = []
     if is_child(db, npc_id):
@@ -96,10 +96,53 @@ def lines_for(db, npc_id: int, name: str, now_gt: float, present: dict[int, str]
         if seen >= SEEN_DRINKS_WORTH_MENTIONING:
             lines.append(f"{name} has seen {other_name} have {seen} drinks in the last few hours.")
 
-    privacy = privacy_line(db, present, attire)
-    if privacy:
-        lines.append(privacy)
+    from livingworld.perception import senses
+    if senses.enabled():
+        lines.append(SENSE_RULE.format(name=name))
+    frame = sense_lines(db, name, present, nearby) if senses.enabled() else None
+    if frame is not None:
+        lines += frame
+    else:
+        privacy = privacy_line(db, present, attire)
+        if privacy:
+            lines.append(privacy)
     return lines
+
+
+SENSE_RULE = ("{name} knows only what {name} saw, heard or was told, as listed here; {name} does not claim to have "
+              "seen or heard anything else, keeps what was only heard apart from what was seen, and says so plainly "
+              "when unsure (\"I didn't see it\", \"I only caught part of that\", \"I wasn't there\").")
+
+
+def sense_lines(db, name: str, present: dict[int, str], nearby: list | None) -> list[str] | None:
+    """Who else is around and what each of them can see or hear of this conversation, from the game's line of
+    sight (perception/senses.py). None when the game did not report line of sight (older builds): the caller
+    then falls back to ``privacy_line``."""
+    from livingworld.perception import senses
+    if not nearby or not any(n.reported for n in nearby):
+        return None
+    names_present = {v for v in present.values()}
+    out: list[str] = []
+    for n in sorted(nearby, key=lambda n: n.senses.distance_m):
+        if n.name in names_present or n.name == name:
+            continue
+        s = n.senses
+        if s.asleep:
+            out.append(f"{n.name} is asleep nearby and is aware of none of this.")
+            continue
+        heard = senses.hearing(s).level
+        if s.los:
+            how = {"clear": "can see and hear this conversation", "partial": "can see it and may catch parts of what is said",
+                   "indistinct": "can see it but is too far off to make out words"}.get(heard, "is in sight but out of earshot")
+            out.append(f"{n.name} is about {round(s.distance_m)} m away, in plain view, and {how}.")
+        else:
+            how = {"clear": "could still hear every word", "partial": "might catch fragments",
+                   "indistinct": "might hear voices but no words"}.get(heard, "cannot hear it")
+            out.append(f"{n.name} is about {round(s.distance_m)} m away but out of sight (a wall, door or corner between); "
+                       f"{name} cannot see {n.name}, and {n.name} cannot see this and {how}.")
+    if not out:
+        return ["No one else is close by; nobody else can see or overhear this conversation."]
+    return out
 
 
 def privacy_line(db, present: dict[int, str], attire: dict[int, AttireNow]) -> str | None:

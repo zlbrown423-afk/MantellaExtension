@@ -1900,3 +1900,59 @@ challenging companion correct the other person by name.
 front of her and a guard; empty five chests in a dungeon; stand silent for ten minutes; then talk with a merchant
 and see whether she cuts in. Check that she never comments on something she could not see, that an ignored remark
 ends after a few seconds, and that answering carries on normally.
+
+## Senses and knowledge boundaries (`perception/senses.py`, `knowing.py`, `overhear.py`)
+
+What an NPC can see, hear and know is worked out in code from what the game measured; prompts only receive what
+the code allowed. Off with `MANTELLA_LW_SENSES=0` (every part falls back to the old distance + line-of-sight test
+and the old wording). No migration.
+
+**What was already there (unchanged, reused):** witness range + line of sight for perceived events
+(`formation.perceives`), the listening window for late joiners and "never downgrade" (`memory/provenance.py`),
+knowledge origins witnessed/told/overheard/read/rumor/inferred on every `knowledge` row, private notes per NPC
+(`dialogue/private_notes.py`), speaker attribution (`dialogue/attribution.py`), misheard speech-to-text
+(`MANTELLA_LW_HEARING`, a different thing: the STT, not the NPC's ears).
+
+**The shared sense gate** (`senses.py`). One place answers "could this person have perceived that?":
+
+| sense | rule (metres) |
+|---|---|
+| sight | needs line of sight (the game's `HasLOS`: walls, doors, floors block it), within 20, awake. For an instant event (a blow, a grab) facing counts: within 60 degrees a clear look, to 110 the corner of the eye (confidence x0.6), further round nothing. A lasting state (someone standing undressed) ignores facing. |
+| hearing | speech clear within 5, fragments within 10, voices without words within 18; through a wall or door each band is halved; loud sounds (a fight) carry twice as far; a sleeper hears only a loud sound close by. Personality moves hearing a little (x0.8-1.2): nosy, anxious, suspicious people catch more. |
+
+The game's `HasLOS` does not clip an NPC's check to where they face, so the Spell fork now sends the facing angle
+(`GetHeadingAngle`) and sleep (`GetSleepState() == 3`): on each witness as `had_los;angle;asleep` and on each nearby
+actor as `los`, `angle`, `asleep`. Older builds send neither and the old rules apply.
+
+**Events heard, not seen.** A blow that lands is loud: someone close by who could not see it (wall, back turned,
+asleep) gets a memory of what they heard ("I heard what sounded like a scuffle close by ..., but I couldn't see what
+happened or who it was"), `source_kind='heard'`, about nobody. They get no `event_witness` row, so no claim, no
+gossip as a witness and no relationship change. Quiet events (grabs, drinks, thefts) leave the unseen with nothing.
+
+**Overheard conversations.** People near a conversation but not in it now catch what the gate allows of each line,
+from where the game says they stood that turn: the line word for word, fragments (words dropped in runs, gaps shown
+as "...", fixed per line so nothing is re-rolled), or only that someone was talking. Without line of sight the
+speaker is "someone". A bystander who joins later is shown exactly what they caught before joining (and told not to
+fill the gaps); when the talk ends each bystander keeps one `heard` memory ending "That is all I heard of it."
+Overhearing never writes `knowledge` or claims. Bystanders must already have a row (met before) and must be
+reported with `los` by the game.
+
+**Who is around.** Each NPC's prompt now says, per nearby person, whether they are in plain view and can hear, may
+catch parts, are out of sight (and so cannot see the conversation), or are asleep, instead of one "also nearby"
+list. A one-line rule tells the NPC to claim only what is listed and to say plainly when unsure.
+
+**Source on every recalled line** (`knowing.py`). Memories carry "(..., I saw it myself)", "(..., I heard it but did
+not see it)", "(..., someone told me; I did not see it)", "(..., my own guess, not something I know)". Facts fix two
+old renderings: overheard/read rows no longer read "Hilde overheard that ..." (as if the teller had), and an
+inferred fact is "I suspect, but do not know, that ..." instead of "I know ...". Overheard, read and rumour claims
+are now recalled too, each worded by its route ("It is only a rumour").
+
+**Companion initiative** uses the same gate for "seen" occasions and adds `crime_heard`: a companion who could not
+see the player's assault or murder but was in earshot may remark on the noise, never on who did it.
+
+### In-game checks for senses
+
+1. Stand behind a closed door from Hilde while talking to Gerdur at normal distance: Gerdur's prompt (log) says Hilde
+   is out of sight; after the talk Hilde has an "overheard" memory with "..." gaps, or none if too far.
+2. Punch Hod with Sven facing away: Sven later says he heard a scuffle but did not see it.
+3. Talk with Lydia while Vex stands ~8 m away in view, then add Vex: Vex knows fragments of what was said, no more.

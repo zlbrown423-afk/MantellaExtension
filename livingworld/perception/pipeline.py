@@ -45,6 +45,7 @@ class PerceptionPipeline:
     def __init__(self, store: WorldStore) -> None:
         self.store = store
         self.identities = IdentityRegistry(store)
+        self._heard_levels: dict[int, str] = {}   # npc_id -> how well they heard an unseen blow (senses.py)
 
     def ingest(self, raw_records: list[str]) -> list[Outcome]:
         """Parse and store each record; a bad record is logged and skipped, never fatal."""
@@ -129,7 +130,11 @@ class PerceptionPipeline:
             witness_ids.append((npc_id, witness))
             if npc_id in people:
                 continue
-            seen = formation.perceives(witness)
+            seen = formation.perceives(witness, instant=True)
+            if seen is None and self._heard_only(record, witness, npc_id):
+                people[npc_id] = ("heard", Perception("heard", "heard", 0.4, witness.distance_m, witness.had_los))
+                unseen.append(witness.actor.name)   # they did not see it; they only heard it
+                continue
             if seen is not None and record.type == "theft" and record.via == "pickpocket" \
                     and (npc_id == target_id or (seen.distance_m or 0.0) > formation.CLEAR_VIEW_M):
                 seen = None   # picking a pocket is quiet work: only someone close by and watching sees it
@@ -159,6 +164,10 @@ class PerceptionPipeline:
                  record.duration_s, 1.0)).lastrowid
             outcome.event_id = event_id
             for npc_id, (role, seen) in people.items():
+                if role == "heard":
+                    # no event_witness row: claims, gossip, "I saw it myself" and every other reader of that table
+                    # treat a row there as having perceived the event; they only heard a noise (senses.py)
+                    continue
                 db.execute("INSERT INTO event_witness (event_id, npc_id, how, distance_m, had_los) VALUES (?,?,?,?,?)",
                            (event_id, npc_id, seen.how, seen.distance_m,
                             None if seen.had_los is None else int(seen.had_los)))
@@ -167,14 +176,19 @@ class PerceptionPipeline:
             for npc_id, (role, seen) in people.items():
                 if self._is_player(db, npc_id):
                     continue   # the player keeps their own memories
-                if contact is not None and not contact.is_attack:
+                if role == "heard":
+                    if contact is not None and not contact.is_attack:
+                        continue   # a bump makes no noise worth remembering
+                    draft = formation.heard_for_witness(record, self._heard_levels.get(npc_id, "indistinct"))
+                elif contact is not None and not contact.is_attack:
                     draft = self._contact_draft(db, record, contact, role, seen, npc_id, actor_id, target_id, gt)
                 else:
                     draft = self._draft(db, record, role, seen, npc_id, actor_id, target_id)
                 if draft is None:
                     continue
                 intoxication.hazy(draft, intoxication.drink_state(db, npc_id, gt).stage)
-                about = [i for i in (actor_id, target_id) if i is not None and i != npc_id]
+                # what they only heard is about nobody they could name
+                about = [] if role == "heard" else [i for i in (actor_id, target_id) if i is not None and i != npc_id]
                 mem_id = db.execute(
                     "INSERT INTO memory (timeline_id, owner_id, kind, content, about_ids_json, location, occurred_gt,"
                     " importance, valence, intensity, created_by, source_kind, interpretation, confidence, event_id)"
@@ -356,6 +370,18 @@ class PerceptionPipeline:
         row = db.execute("SELECT status, kinship, trust FROM v_relationship WHERE from_id = ? AND to_id = ?",
                          (holder, other)).fetchone()
         return Bond(row[0], row[1], row[2]) if row else Bond()
+
+    def _heard_only(self, record: PerceptionRecord, witness, npc_id: int) -> bool:
+        """A blow that lands is loud: someone who could not see it may still hear it (perception/senses.py).
+        Quiet events (a grab, a drink, a theft) leave the unseen with nothing."""
+        from livingworld.perception import senses
+        if not senses.enabled() or record.type != "hit":
+            return False
+        level = senses.hearing(senses.Senses.of(witness), loud=True).level
+        if level == "none":
+            return False
+        self._heard_levels[npc_id] = level
+        return True
 
     def _draft(self, db, record: PerceptionRecord, role: str, seen: Perception, npc_id: int, actor_id: int,
                target_id: int | None) -> MemoryDraft | None:

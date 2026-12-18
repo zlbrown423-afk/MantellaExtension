@@ -111,7 +111,8 @@ witnesses only when the player has nothing on the body. An ``eyes`` record is th
 carries ``erect=1`` while visibly aroused and ``eyes=1`` while their eyes are covered.
 
 ``<actor>`` is ``ref^base^ref_plugin^base_plugin^is_player^name`` and ``<witness>`` is
-``distance_m^had_los^rank_to_actor^rank_to_target^`` followed by an actor. Ranks are the game's own
+``distance_m^had_los^rank_to_actor^rank_to_target^`` followed by an actor (``had_los`` may carry
+``;angle;asleep`` from newer builds: degrees off the witness's facing and 1 when asleep). Ranks are the game's own
 ``GetRelationshipRank`` (4 lover .. 0 acquaintance .. -4 archnemesis); ``trank`` is the target's rank
 towards the actor. The name always comes last so it may hold any character
 except ``|``. Nothing here is invented: a record exists only when a game event fired.
@@ -158,6 +159,8 @@ class Witness:
     had_los: bool
     rank_to_actor: int | None = None
     rank_to_target: int | None = None
+    angle: float | None = None      # degrees off the witness's facing (perception/senses.py); None from older builds
+    asleep: bool = False            # the witness was asleep
 
 
 @dataclass
@@ -228,7 +231,17 @@ def _witness(text: str) -> Witness:
     parts = text.split("^", 4)
     if len(parts) != 5:
         raise BadRecord(f"witness needs distance, line of sight, two ranks and an actor: {text!r}")
-    return Witness(_actor(parts[4]), float(parts[0]), parts[1] == "1", _rank(parts[2]), _rank(parts[3]))
+    # line of sight is "1"/"0"; newer builds add ";<facing angle>;<asleep>" ("1;37.5;0", perception/senses.py)
+    los, _, extra = parts[1].partition(";")
+    angle, asleep = None, False
+    if extra:
+        a, _, z = extra.partition(";")
+        try:
+            angle = abs(float(a)) if a else None
+        except ValueError:
+            angle = None
+        asleep = z == "1"
+    return Witness(_actor(parts[4]), float(parts[0]), los == "1", _rank(parts[2]), _rank(parts[3]), angle, asleep)
 
 
 def parse_record(text: str) -> PerceptionRecord:

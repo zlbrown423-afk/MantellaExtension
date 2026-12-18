@@ -16,6 +16,7 @@ WHY = {
     "looting": "{player} keeps stopping to pick through every container",
     "theft_seen": "you saw {player} steal",
     "crime_seen": "you saw {player} commit a crime",
+    "crime_heard": "you heard a fight nearby but could not see it",
     "lockpick": "you watched {player} pick a lock",
     "after_fight": "a fight has just ended",
     "quest_done": "{player} has just finished a job",

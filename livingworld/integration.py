@@ -223,6 +223,9 @@ class LivingWorld:
         self._rehearsed: set[tuple[int, int]] = set()   # (conv_id, npc_id) already counted as recalled
         self._topic_told: set[tuple[int, int, int]] = set()   # (conv_id, npc_id, mem_id) already raised by a place named
         self._attire_now: dict[int, awareness.AttireNow] = {}   # latest attire snapshot from the game, by npc_id
+        from livingworld.perception import overhear as _overhear, senses as _senses
+        self.senses = enabled and _senses.enabled()           # shared sense gate (perception/senses.py)
+        self._overhear = _overhear.OverhearTracker()           # bystanders' share of the talk (perception/overhear.py)
         self.mood_meter = enabled and os.environ.get(MOOD_ENV, "").strip().lower() not in _OFF
         self.quiet_chatter = enabled and os.environ.get(QUIET_ENV, "").strip().lower() not in _OFF
         self._moods_shown: dict[int, str] = {}      # npc_id -> meter text the game last showed
@@ -747,6 +750,7 @@ class LivingWorld:
         npcs = context.npcs_in_conversation
         kind = "player" if npcs.contains_player_character() else "radiant"
         self.conv_id = ConversationLog(self.store).open(context.location, kind, context.game_days)
+        self._overhear.start(self.conv_id)
         self._npc_ids.clear()
         self._present.clear()
         self._sync(context)
@@ -788,6 +792,8 @@ class LivingWorld:
             # the schema refuses a line whose voice differs from the speaker's bound voice
             self.errors += 1
             logger.error(f"Living World: line by {speaker.name} not stored: {e}")
+        if utt_id is not None:
+            self._overheard(utt_id, npc_id, speaker.name, text, context)
         if self.leads and self._lead_ask:
             skip = [c.name for c in context.npcs_in_conversation.get_all_characters()]
             self._learn_leads(player_leads.from_reply(self._lead_ask, text, skip), context.game_days)
@@ -820,9 +826,10 @@ class LivingWorld:
         if command != text:
             logger.log(23, f"Living World: heard '{text.strip()}' as the test command '{command}'")
         if not hidden:
-            ConversationLog(self.store).append(self.conv_id, npc_id, text.strip(), None, context.game_days,
-                                               self._addressee(text, player, context))
+            utt_id = ConversationLog(self.store).append(self.conv_id, npc_id, text.strip(), None, context.game_days,
+                                                        self._addressee(text, player, context))
             self._player_said = text.strip()
+            self._overheard(utt_id, npc_id, player.name, text.strip(), context)
             self._initiative_answered()
         if self._cavalry is not None and not hidden:
             orders = self._cavalry.heard(text)
@@ -3581,6 +3588,75 @@ class LivingWorld:
             self.errors += 1
             logger.exception("Living World: could not note what an NPC told the player about herself; carrying on")
 
+    # ---- senses: who is around, what they can see and hear (perception/senses.py, perception/overhear.py) ----
+    def _nearby_senses(self) -> list | None:
+        """The people near the player but not in the conversation, with line of sight and facing (newer game
+        builds). None with the sense gate off."""
+        if not self.senses or self._context is None:
+            return None
+        from livingworld.perception import senses
+        try:
+            entries = self._context.npcs_in_conversation.get_nearby_npcs()
+        except AttributeError:
+            return None
+        return senses.nearby_from_context(entries)
+
+    def _bystanders(self, db) -> list[tuple[int, str, Any, float]]:
+        """Nearby adults not in the conversation whom the game reported line of sight for, as
+        (npc_id, name, senses, attention factor). People never met before have no row yet and are skipped."""
+        from livingworld.perception import senses
+        from livingworld.social.traits import traits_of
+        out = []
+        in_talk = {c.name for c in self._context.npcs_in_conversation.get_all_characters()}
+        for n in self._nearby_senses() or []:
+            if not n.reported or n.name in in_talk:
+                continue
+            row = db.execute("SELECT npc_id FROM npc WHERE display_name = ? AND is_player = 0"
+                             " ORDER BY npc_id DESC LIMIT 1", (n.name,)).fetchone()
+            if row is None or is_child(db, row[0]):
+                continue
+            out.append((row[0], n.name, n.senses, senses.attention(traits_of(db, row[0]))))
+        return out
+
+    def _overheard(self, utt_id: int | None, speaker_id: int, speaker_name: str, text: str, context: Any) -> None:
+        """One line was spoken: note what each bystander caught of it."""
+        if not self.senses or utt_id is None or context is not self._context or self.conv_id is None:
+            return
+        try:
+            with self.store.reading() as db:
+                seq = db.execute("SELECT seq FROM utterance WHERE utt_id = ?", (utt_id,)).fetchone()
+                people = self._bystanders(db)
+            if seq and people:
+                self._overhear.note(self.conv_id, seq[0], speaker_id, speaker_name, text, people)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not work out who overheard a line; carrying on")
+
+    def _overheard_before_join(self, db, npc_id: int, name: str) -> list[str]:
+        if not self.senses or self.conv_id is None:
+            return []
+        row = db.execute("SELECT joined_seq FROM participant WHERE conv_id = ? AND npc_id = ?",
+                         (self.conv_id, npc_id)).fetchone()
+        return self._overhear.join_lines(npc_id, name, row[0] if row else None)
+
+    def _store_overheard(self, game_days: float | None) -> None:
+        """The conversation closed: each bystander keeps one memory of what they overheard."""
+        if not self.senses or self.conv_id is None:
+            return
+        try:
+            from livingworld.perception import overhear
+            with self.store.transaction() as db:
+                row = db.execute("SELECT timeline_id, location, COALESCE(ended_gt, started_gt) FROM conversation"
+                                 " WHERE conv_id = ?", (self.conv_id,)).fetchone()
+                wrote = overhear.store_memories(db, self._overhear, self.conv_id, row[0], row[1],
+                                                game_days if game_days is not None else row[2]) if row else {}
+            if wrote:
+                logger.log(23, f"Living World: {len(wrote)} bystander(s) overheard part of conversation "
+                               f"{self.conv_id} (npc ids {sorted(wrote)})")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not store what bystanders overheard; carrying on")
+
     def _guards_here(self, db, present: dict[int, str]) -> set[int]:
         """The people in this conversation who are guards: the game's word (IsGuard) or a guard career profile."""
         out: set[int] = set()
@@ -3647,7 +3723,9 @@ class LivingWorld:
                     with_player = any(npc_id in s.people and s.player_id is not None for s in self._scenes_now)
                     scene_lines += arousal.lines_for(db, npc_id, name, present, self._attire_now, with_player)
                     scene_lines += climax.lines_for(db, npc_id, name, now, present, self._attire_now)
-                return scene_lines + awareness.lines_for(db, npc_id, name, now, present, self._attire_now)
+                return (scene_lines + awareness.lines_for(db, npc_id, name, now, present, self._attire_now,
+                                                          self._nearby_senses())
+                        + self._overheard_before_join(db, npc_id, name))
         except Exception:
             self.errors += 1
             logger.exception("Living World: could not work out what an NPC notices; leaving it out")
@@ -4471,6 +4549,7 @@ class LivingWorld:
                 self.errors += 1
                 logger.exception("Living World: could not mark a side job as reported; carrying on")
         ConversationLog(self.store).close(self.conv_id, game_days)
+        self._store_overheard(game_days)
         if familiarity.enabled():
             try:
                 with self.store.transaction() as db:
