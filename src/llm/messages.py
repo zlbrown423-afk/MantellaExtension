@@ -7,6 +7,10 @@ from src.character_manager import Character
 
 from src.llm.sentence import Sentence
 from src import utils
+import itertools # LIVINGWORLD PATCH: speaker attribution, every message gets a turn id
+import time as _time # LIVINGWORLD PATCH
+
+_TURN_IDS = itertools.count(1) # LIVINGWORLD PATCH: process-wide, increasing; deep copies keep their id
 
 class Message(ABC):
     """Base class for messages 
@@ -15,6 +19,8 @@ class Message(ABC):
         self.__text: str = text
         self.__is_multi_npc_message: bool = False
         self.__is_system_generated_message = is_system_generated_message
+        self.turn_id: int = next(_TURN_IDS) # LIVINGWORLD PATCH: speaker attribution (livingworld/dialogue/attribution.py)
+        self.created_at: float = _time.time() # LIVINGWORLD PATCH
         if config:
             if config.narration_indicators == NarrationIndicatorsEnum.BRACKETS:
                 self.__narration_start: str = "["
@@ -111,6 +117,17 @@ class AssistantMessage(Message):
     
     def add_sentence(self, new_sentence: Sentence):
         self.__sentences.append(new_sentence.content)
+
+    @property
+    def sentences(self) -> list[SentenceContent]: # LIVINGWORLD PATCH: speaker attribution reads who said each sentence
+        return list(self.__sentences)
+
+    def speakers(self) -> list[Character]: # LIVINGWORLD PATCH: everyone with a spoken sentence here, in order
+        seen: list[Character] = []
+        for sentence in self.__sentences:
+            if sentence.text.strip() and sentence.speaker not in seen:
+                seen.append(sentence.speaker)
+        return seen
     
     @property
     def tool_calls(self) -> list[dict] | None:
@@ -129,8 +146,11 @@ class AssistantMessage(Message):
         result = ""
         lastActor: Character | None = None
         was_last_sentence_narration: bool = False
+        # LIVINGWORLD PATCH: speaker attribution. Lines by two or more speakers always carry names, even once the
+        # conversation is back to one NPC: unlabelled, the remaining NPC would read the other's lines as their own.
+        label_speakers = self.is_multi_npc_message or len({(s.speaker.name, s.speaker.ref_id) for s in self.__sentences if s.text.strip()}) > 1
         for sentence in self.__sentences:
-            if self.is_multi_npc_message and lastActor != sentence.speaker:
+            if label_speakers and lastActor != sentence.speaker:
                 lastActor = sentence.speaker
                 was_last_sentence_narration = False
                 result += "\n" + lastActor.name +':'
@@ -167,9 +187,16 @@ class UserMessage(Message):
     def __init__(self, config: ConfigLoader, text: str, player_character_name: str = "", is_system_generated_message: bool = False):
         super().__init__(text, config, is_system_generated_message)
         self.__player_character_name: str = player_character_name
+        # LIVINGWORLD PATCH: speaker attribution. Who said this line, fixed when it is made: "player" for the
+        # player's own words (a player name is given), None for stand-ins and instructions nobody said aloud.
+        self.speaker_id: str | None = "player" if player_character_name else None
         self.__ingame_events: list[str] = []
         self.__time: tuple[str,str] | None = None
         
+
+    @property
+    def player_character_name(self) -> str: # LIVINGWORLD PATCH: speaker attribution
+        return self.__player_character_name
 
     def get_formatted_content(self) -> str:
         result = ""

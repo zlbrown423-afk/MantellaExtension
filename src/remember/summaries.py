@@ -354,7 +354,11 @@ class Summaries(Remembering):
             try:
                 if len(npc_info.messages) >= min_messages:
                     lw = self.__living_world()  # LIVINGWORLD PATCH: place names nobody has found stay claims (grounding/)
-                    talk = npc_info.messages.transform_to_dict_representation(npc_info.messages.get_talk_only())
+                    talk_messages = npc_info.messages.get_talk_only() # LIVINGWORLD PATCH: speaker attribution, deep copies
+                    for talk_message in talk_messages: # LIVINGWORLD PATCH: every line names its speaker, whatever size the
+                        if getattr(talk_message, "speaker_id", "player") is not None: # conversation ended at (a group that
+                            talk_message.is_multi_npc_message = True # shrank to one NPC no longer hands that NPC the others' lines)
+                    talk = npc_info.messages.transform_to_dict_representation(talk_messages)
                     if lw is not None and hasattr(lw, "summary_place_hint"):
                         transcript = talk if isinstance(talk, str) else str(talk)
                         prompt = prompt + (lw.summary_place_hint(world_id, transcript) or "")

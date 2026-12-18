@@ -53,6 +53,31 @@ def named(text: str, name: str) -> bool:
     return _said(text, words[0])
 
 
+# a request to bring someone over, whatever case the name is in ("bring Lydia over", "ask the guard to join us")
+_SUMMON = re.compile(
+    r"\b(?:bring|get|call|fetch|invite|ask|tell|have|let|grab|wave)\b.{0,40}?\b(?:over|here|along|join|come|in|with\s+us)\b"
+    r"|\b(?:come|over)\s+here\b|\bjoin\s+(?:us|me)\b",
+    re.IGNORECASE)
+
+
+def asked_for(text: str, name: str) -> bool:
+    """Whether ``text`` asks for ``name`` to join: speaks to them by name ("Gerdur, come here", "guard!") or asks
+    for them to be brought over. A name only mentioned ("Gerdur told me...") is talk about them, not a call
+    (speaker attribution: a mentioned NPC never becomes a participant by being mentioned)."""
+    if not named(text, name):
+        return False
+    if _SUMMON.search(text):
+        return True
+    from livingworld.dialogue import attribution
+    words = name.split()
+    candidates = [name] + ([words[-1]] if len(words) > 1 and words[-1].lower() in _ROLES else [words[0]])
+    for word in candidates:
+        for m in re.finditer(rf"\b{re.escape(word)}s?\b", text, re.IGNORECASE):
+            if attribution._is_addressed(text[:m.start()], text[m.end():]):
+                return True
+    return False
+
+
 def calls_a_group(text: str) -> bool:
     return bool(text) and _GROUP.search(text) is not None
 
@@ -71,7 +96,7 @@ def keep_asked(actions: Iterable[dict[str, Any]], player_text: str) -> tuple[lis
         args = action.get("arguments") or {}
         source = args.get("source")
         names = source if isinstance(source, list) else [source] if source else []
-        asked = [n for n in names if named(player_text, str(n))]
+        asked = [n for n in names if asked_for(player_text, str(n))]
         dropped += [str(n) for n in names if n not in asked]
         if asked:
             kept.append({**action, "arguments": {**args, "source": asked if isinstance(source, list) else asked[0]}})

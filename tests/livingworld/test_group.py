@@ -299,15 +299,18 @@ def test_first_speaker_is_the_one_who_has_waited_longest():
         m._AssistantMessage__sentences = [_Said(n) for n in names]
         return m
 
+    from livingworld.dialogue.attribution import speaker_key
+
     npcs = [Npc("Salonia"), Npc("Lillith"), Npc("Skulvar")]
+    key = {c.name: speaker_key(c) for c in npcs}   # speakers are told apart by speaker id, not by name
     msgs = Msgs([assistant("Salonia", "Lillith"), assistant("Salonia")])
     # Salonia spoke last, Lillith before her, Skulvar never: Skulvar goes first
     spoke = group.speaking_order(msgs)
-    assert spoke["Salonia"] > spoke["Lillith"] and "Skulvar" not in spoke
+    assert spoke[key["Salonia"]] > spoke[key["Lillith"]] and key["Skulvar"] not in spoke
     msgs.append(assistant("Skulvar"))
     # now Skulvar spoke last; Lillith waited longest
-    assert min([c for c in npcs if c.name != group.last_npc_speaker(msgs)],
-               key=lambda c: group.speaking_order(msgs).get(c.name, -1)).name == "Lillith"
+    assert min([c for c in npcs if speaker_key(c) != group.last_npc_speaker(msgs)],
+               key=lambda c: group.speaking_order(msgs).get(speaker_key(c), -1)).name == "Lillith"
 
 
 def test_a_missing_voice_is_not_reloaded_on_every_line():

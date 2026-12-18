@@ -12,7 +12,8 @@ Here each speaker gets their own call:
 * the reply can only be that NPC's. A line that tries to switch to another speaker is cut off
   there and logged, because the only characters the reply parser knows are the speaker and the player.
 
-Who speaks: the NPC the player named first, otherwise the NPC who has gone longest without speaking
+Who speaks: the NPC the player spoke to by name ("Lydia, ..."; a name only mentioned does not count, see
+attribution.py), otherwise the NPC who has gone longest without speaking
 (never the one who spoke last, so a crowd takes turns instead of the first-listed NPC answering every
 time). In a crowd of ``CROWD_NPCS`` or more NPCs each reply is asked to stay to a sentence or two. If the
 speaker names another NPC in their reply, that NPC answers next, up to ``MAX_SPEAKERS`` per turn.
@@ -32,7 +33,7 @@ from src.llm.messages import AssistantMessage, Message, UserMessage
 from src.llm.sentence import Sentence
 from src.llm.sentence_content import SentenceContent, SentenceTypeEnum
 
-from livingworld.dialogue import party, private_notes
+from livingworld.dialogue import attribution, party, private_notes
 
 logger = utils.get_logger()
 
@@ -86,39 +87,44 @@ def last_user_text(messages: message_thread) -> str:
 
 
 def last_npc_speaker(messages: message_thread) -> str | None:
+    """The speaker id (``attribution.speaker_key``) of the NPC who spoke last, from the record."""
     for i in range(len(messages) - 1, -1, -1):
         if isinstance(messages[i], AssistantMessage):
-            sentences = messages[i]._AssistantMessage__sentences
-            for content in reversed(sentences):
+            for content in reversed(messages[i].sentences):
                 if content.text.strip() and not content.speaker.is_player_character:
-                    return content.speaker.name
+                    return attribution.speaker_key(content.speaker)
     return None
 
 
 def choose_first_speaker(messages: message_thread, npcs: list[Any]) -> Any:
+    """Who answers the player: the NPC the player spoke to by name ("Lydia, ..."), otherwise the NPC who has
+    gone longest without speaking. A name only mentioned ("Lydia told me...") does not make that NPC the one
+    spoken to; people only talked about go after the others when nobody was addressed."""
     text = last_user_text(messages)
-    named = sorted(((mentions(text, c.name), i, c) for i, c in enumerate(npcs) if mentions(text, c.name) >= 0),
-                   key=lambda t: (t[0], t[1]))
-    if named:
-        return named[0][2]
+    addressed = attribution.addressed_in(text, npcs)
+    if addressed:
+        return addressed[0]
+    talked_about = {attribution.speaker_key(c) for c in attribution.referenced_in(text, npcs)}
     last = last_npc_speaker(messages)
     spoke = speaking_order(messages)
-    rested = [c for c in npcs if c.name != last]
+    rested = [c for c in npcs if attribution.speaker_key(c) != last]
     if rested:
-        return min(rested, key=lambda c: spoke.get(c.name, -1))   # ties keep the listed order
+        not_about = [c for c in rested if attribution.speaker_key(c) not in talked_about] or rested
+        return min(not_about, key=lambda c: spoke.get(attribution.speaker_key(c), -1))   # ties keep the listed order
     return npcs[0]
 
 
 def speaking_order(messages: message_thread) -> dict[str, int]:
-    """Where in the conversation each NPC last spoke (higher = more recently). NPCs who never spoke are absent."""
+    """Where in the conversation each NPC last spoke (higher = more recently), by speaker id. NPCs who never
+    spoke are absent."""
     spoke: dict[str, int] = {}
     position = 0
     for i in range(len(messages)):
         if isinstance(messages[i], AssistantMessage):
-            for content in messages[i]._AssistantMessage__sentences:
+            for content in messages[i].sentences:
                 if content.text.strip() and not content.speaker.is_player_character:
                     position += 1
-                    spoke[content.speaker.name] = position
+                    spoke[attribution.speaker_key(content.speaker)] = position
     return spoke
 
 
@@ -186,15 +192,12 @@ def thread_for(speaker: Any, system_prompt: str, messages: message_thread, confi
             continue   # said before this speaker joined, or after they left: they never heard it
         message = messages[i]
         if isinstance(message, UserMessage):
-            push("user", private_notes.view_for(message, getattr(speaker, "ref_id", None)).get_formatted_content())
+            # the player's words always carry the player's name, so a line merged under another NPC's
+            # labelled line can never read as that NPC still talking (attribution.py)
+            push("user", attribution.labelled_user_message(message, speaker).get_formatted_content())
         elif isinstance(message, AssistantMessage):
-            for content in message._AssistantMessage__sentences:
-                if not content.text.strip() or content.sentence_type == SentenceTypeEnum.NARRATION:
-                    continue
-                if content.speaker.name == speaker.name:
-                    push("assistant", content.text)
-                else:
-                    push("user", f"{content.speaker.name}: {content.text}")
+            for role, text in attribution.own_and_foreign(message, speaker):   # own lines by speaker id, not name
+                push(role, text)
         # tool calls, tool results and images are left out of the per-speaker view
     for name, text in this_turn:
         push("user", f"{name}: {text}")
@@ -272,7 +275,11 @@ class GroupTurn:
             plan = party_turn(npcs, player, last_user_text(messages))   # a companion speaking for the player
         scene = bool(getattr(plan, "scene", False))
         first = plan.order[0] if plan is not None else choose_first_speaker(messages, npcs)
-        order = list(plan.order) if plan is not None else [first]
+        if plan is not None:
+            order = list(plan.order)
+        else:   # everyone the player spoke to by name answers ("Gerdur, Hod, ..."), in that order
+            addressed = attribution.addressed_in(last_user_text(messages), npcs)
+            order = addressed[:MAX_SPEAKERS] if addressed else [first]
         notes = plan.notes if plan is not None else {}
         this_turn: list[tuple[str, str]] = []
         turn_queue = TurnQueue(queue, plan.mute if plan is not None else None, hold=scene)
@@ -331,10 +338,9 @@ class GroupTurn:
                 if said:
                     this_turn.append((speaker.name, said))
                     spoken = {n for n, _ in this_turn}
-                    addressed = sorted(((mentions(said, c.name), c) for c in npcs
-                                        if c.name not in spoken and c not in order and mentions(said, c.name) >= 0),
-                                       key=lambda t: t[0])
-                    order.extend(c for _, c in addressed)
+                    # only someone the speaker spoke to by name answers next, not someone merely mentioned
+                    order.extend(c for c in attribution.addressed_in(said, [c for c in npcs if c is not speaker])
+                                 if c.name not in spoken and c not in order)
                 if len(this_turn) >= MAX_SPEAKERS:
                     break
         finally:

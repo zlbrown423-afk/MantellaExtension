@@ -232,6 +232,7 @@ class LivingWorld:
         self._after_load = False                     # the first conversation since a game load is still to come
         self.resume = enabled and conv_resume.resume_enabled()   # pick a conversation back up after a load
         self._resume_request: int | None = None     # conversation id the loaded save was in (start request)
+        self._attribution_notes: list = []          # dialogue/attribution.py: corrections, each private to one NPC
         self.tasks = enabled and tasks_enabled()    # NPC tasks and shared work (livingworld/work)
         self._work: dict[int, Work] = {}            # id(store) -> tasks for that world
         self._work_refreshed: int | None = None     # conv_id tasks were last brought up to date for
@@ -698,6 +699,7 @@ class LivingWorld:
         self._squad_notes = []
         self._squad_seen = None
         self._floor = party.Floor()
+        self._attribution_notes = []   # dialogue/attribution.py: corrections, each private to one NPC
         self._last_npc_speaker = None
         self._held_actions = {}
         self._player_said = None
@@ -769,9 +771,12 @@ class LivingWorld:
             return
         speaker = sentence.speaker
         npc_id = self._npc_ids.get(speaker.ref_id) or self._register(speaker, context.game_days)
+        addressee = self._addressee(text, speaker, context)
+        self._check_attributions(text, speaker, context)
         utt_id = None
         try:
-            utt_id = ConversationLog(self.store).append(self.conv_id, npc_id, text, speaker.tts_voice_model, context.game_days)
+            utt_id = ConversationLog(self.store).append(self.conv_id, npc_id, text, speaker.tts_voice_model, context.game_days,
+                                                        addressee)
         except sqlite3.IntegrityError as e:
             # the schema refuses a line whose voice differs from the speaker's bound voice
             self.errors += 1
@@ -807,7 +812,8 @@ class LivingWorld:
         if command != text:
             logger.log(23, f"Living World: heard '{text.strip()}' as the test command '{command}'")
         if not hidden:
-            ConversationLog(self.store).append(self.conv_id, npc_id, text.strip(), None, context.game_days)
+            ConversationLog(self.store).append(self.conv_id, npc_id, text.strip(), None, context.game_days,
+                                               self._addressee(text, player, context))
             self._player_said = text.strip()
         if self._cavalry is not None and not hidden:
             orders = self._cavalry.heard(text)
@@ -3599,7 +3605,13 @@ class LivingWorld:
             return
         import asyncio
         import time
-        speaker = characters.last_added_character
+        from livingworld.dialogue import attribution
+        # the one NPC in this conversation, never "the last NPC to arrive" (attribution.py)
+        present = characters.get_non_player_characters()
+        speaker = present[0] if len(present) == 1 else characters.last_added_character
+        if attribution.has_foreign_lines(messages, speaker):
+            # others spoke here and left: their lines keep their names instead of reading as this NPC's own
+            messages = attribution.one_on_one_view(speaker, messages, self._context.config)
         started = time.perf_counter()
         status, error = "ok", None
         usage: list = []
@@ -3805,6 +3817,82 @@ class LivingWorld:
         except AttributeError:
             return []
         return [n for n in party.nearby_followers(nearby) if n not in present]
+
+    # ---- speaker attribution (dialogue/attribution.py) ----
+    def _attribution_people(self, context: Any) -> list:
+        npcs = context.npcs_in_conversation
+        people = list(npcs.get_all_characters())
+        try:
+            people += [c for c in npcs.get_all_characters_since_start() if c not in people]
+        except AttributeError:
+            pass
+        return people
+
+    def _addressee(self, text: str, speaker: Any, context: Any) -> int | None:
+        """Who a line was said to, as an npc id: a name used in direct address, else the conversational default
+        (the player's line goes to the one NPC here, or the NPC they are answering; an NPC's line goes to the
+        player). Never someone only mentioned, never someone only nearby."""
+        from livingworld.dialogue import attribution
+        try:
+            npcs = context.npcs_in_conversation
+            others = [c for c in npcs.get_all_characters() if not attribution.same_speaker(c, speaker)]
+            target = next(iter(attribution.addressed_in(text or "", others)), None)
+            if target is None:
+                if getattr(speaker, "is_player_character", False):
+                    present = npcs.get_non_player_characters()
+                    target = present[0] if len(present) == 1 else next(
+                        (c for c in present if c.name == self._last_npc_speaker), None)
+                else:
+                    target = npcs.get_player_character()
+                    if target is None:
+                        rest = [c for c in others if not c.is_player_character]
+                        target = rest[0] if len(rest) == 1 else None
+            if target is None:
+                return None
+            return self._npc_ids.get(target.ref_id) or self._register(target, context.game_days)
+        except Exception:
+            logger.exception("Living World: could not work out who a line was said to; stored without one")
+            return None
+
+    def _logged_turns(self, context: Any) -> list:
+        """This conversation's lines as attributed turns, read from the utterance rows (the authoritative record)."""
+        from livingworld.dialogue import attribution
+        keys = {}
+        for c in self._attribution_people(context):
+            nid = self._npc_ids.get(c.ref_id)
+            if nid is not None:
+                keys[nid] = (attribution.speaker_key(c), c.name)
+        rows = self.store.query("SELECT u.seq, u.speaker_id, n.display_name, u.text, u.game_time FROM utterance u"
+                                " JOIN npc n ON n.npc_id = u.speaker_id WHERE u.conv_id = ? ORDER BY u.seq",
+                                (self.conv_id,))
+        return attribution.turns_from_rows(rows, keys, self.conv_id)
+
+    def _check_attributions(self, text: str, speaker: Any, context: Any) -> None:
+        """An NPC line that credits a statement to the wrong person: a note for that NPC alone next turn."""
+        if not text or self.conv_id is None:
+            return
+        from livingworld.dialogue import attribution
+        try:
+            if not attribution._REPORT.search(text):
+                return
+            found = attribution.attributions_in(text, speaker, self._logged_turns(context),
+                                                self._attribution_people(context))
+            for a in found:
+                note = attribution.correction_note(a)
+                if note:
+                    self._attribution_notes.append(private_notes.PrivateNote(note, speaker.ref_id))
+                    logger.log(23, f"Living World: {speaker.name} credited \"{a.content}\" to {a.claimed_name};"
+                                   f" it was {a.actual.speaker_name}")
+        except Exception:
+            logger.exception("Living World: could not check who a line credits; carrying on")
+
+    @_never_raises
+    def attribution_notes(self, context: Any) -> list[str]:
+        """Corrections owed to NPCs who credited a statement to the wrong person (each private to that NPC)."""
+        if context is not self._context:
+            return []
+        notes, self._attribution_notes = self._attribution_notes, []
+        return notes
 
     @_never_raises
     def party_notes(self, text: str, context: Any) -> list[str]:

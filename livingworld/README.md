@@ -1798,3 +1798,39 @@ Test commands: `debug crisis status | seed [day N] | tick | moves | odds <preset
 threaten | detain envoy | release envoy | detain elenwen | release elenwen | agree | killed thalmor | repelled |
 capture <name> [companion] [at camp] | rescue <name> | fail <name> | release <name> | home <name>`.
 Tests: `tests/livingworld/test_crisis.py`, `tests/livingworld/test_tactics.py`.
+
+## Speaker attribution and conversational identity (`livingworld/dialogue/attribution.py`)
+
+Every dialogue turn has an authoritative speaker taken from the record, never inferred: `UserMessage.speaker_id`
+(`"player"` for the player's own words, `None` for stand-ins nobody said aloud), each `AssistantMessage` sentence's
+`Character`, and the `utterance` rows written from them. Each message also carries `turn_id` and `created_at`.
+Nothing infers a speaker from proximity, from names in the text, from the last NPC named or the last NPC to arrive.
+
+Speaker, recipient and referenced people are kept apart. A name counts as the **recipient** only when it is used in
+direct address ("Lydia, ...", "what do you think, Lydia?", "Lydia what do you think"); a name merely mentioned
+("Lydia told me...", "ask Lydia", "Lydia's sword") is a **reference**. This decides who answers the player in a group,
+who answers next after an NPC's reply, which NPC a social scene treats as spoken to, and which AddToConversation
+calls the join filter keeps. `utterance.addressee_id` (in the schema since 001, never filled before) now records the
+recipient. No migration.
+
+What changed in the prompts:
+
+* a one-on-one reply is generated for the one NPC in the conversation, not `last_added_character`;
+* after other NPCs spoke and left, the remaining NPC's thread shows their lines as `Name: text` user lines and the
+  player's lines with the player's name (`one_on_one_view`), instead of the others' lines as the NPC's own words;
+  tool calls the reply makes still reach the real history;
+* in group views the player's words always carry the player's name, so they never read as the previous NPC still
+  talking, and own lines are found by speaker id (game ref id + name), not by name;
+* an assistant message holding lines by two speakers is always labelled, whatever the conversation's size;
+* conversation summaries label every line with its speaker;
+* the nearby-NPC hint says those people are "not part of this conversation";
+* the recap of the last talk marks "(me)" by speaker id, not by name.
+
+An NPC line that credits a statement to the wrong person ("like you said, the bandits are at the mill" when Lydia said
+it) gets a correction note for that NPC alone on the next turn, but only when the record shows who really said it.
+A reference nobody here matches gets no note (it may come from an older conversation).
+
+Known limit (upstream): Mantella's `Characters` is keyed by name, so two NPCs with the same name cannot both be in
+one conversation (the second is taken as an update of the first).
+
+Tests: `tests/livingworld/test_speaker_attribution.py` (the ten scenarios of the brief plus the pieces they rest on).

@@ -240,18 +240,19 @@ def _visible_lines(store: WorldStore, conv_id: int, joined: int | None, left: in
                    limit: int) -> list[tuple]:
     """The last ``limit`` lines of ``conv_id`` this NPC was there for and the active timeline may see, newest first."""
     return store.query(
-        "SELECT n.display_name, u.text, u.game_time FROM v_utterance u JOIN npc n ON n.npc_id = u.speaker_id"
+        "SELECT n.display_name, u.text, u.game_time, u.speaker_id FROM v_utterance u JOIN npc n ON n.npc_id = u.speaker_id"
         " JOIN v_timeline_scope s ON s.timeline_id = u.timeline_id AND u.game_time <= s.cutoff_gt"
         " WHERE u.conv_id = ? AND u.seq > ? AND (? IS NULL OR u.seq <= ?)"
         " ORDER BY u.seq DESC LIMIT ?", (conv_id, joined or 0, left, left, limit))
 
 
 def _recap_lines(recall: Recall, lines: list[tuple], max_chars: int) -> None:
-    for speaker, text, _ in reversed(lines):
+    for speaker, text, _, speaker_id in reversed(lines):
         text = " ".join((text or "").split())
         if len(text) > max_chars:
             text = text[:max_chars].rsplit(" ", 1)[0] + "..."
-        speaker = f"{speaker} (me)" if speaker == recall.name else speaker
+        # by speaker id, not name: another "Whiterun Guard" is not me (dialogue/attribution.py)
+        speaker = f"{speaker} (me)" if speaker_id == recall.npc_id else speaker
         recall.recap.append(f"    {speaker}: {text}")
 
 

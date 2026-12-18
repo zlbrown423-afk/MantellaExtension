@@ -231,7 +231,7 @@ class Context:
             nearby_names = [npc['name'] for npc in sorted_npcs if 'name' in npc]
             # Only add event if the set of nearby NPCs has changed (not just order)
             if nearby_names and set(nearby_names) != set(self.__prev_nearby_npc_names):
-                self.__vision_hints = "Characters nearby (from nearest to furthest): " + ", ".join(nearby_names)
+                self.__vision_hints = "Nearby but not part of this conversation (from nearest to furthest): " + ", ".join(nearby_names) # LIVINGWORLD PATCH: speaker attribution, presence is not participation
                 self.__ingame_events.append(self.__vision_hints)
                 self.__prev_nearby_npc_names = nearby_names
 

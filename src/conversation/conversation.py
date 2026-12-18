@@ -401,6 +401,9 @@ class Conversation:
             social_notes = living_world.social_notes(lw_text, self.__context) if living_world is not None else None # LIVINGWORLD PATCH: social scenes, the player steps back
             if social_notes: # LIVINGWORLD PATCH
                 new_message.add_event(social_notes) # LIVINGWORLD PATCH
+            attribution_notes = living_world.attribution_notes(self.__context) if living_world is not None else None # LIVINGWORLD PATCH: speaker attribution, a line credited to the wrong person
+            if attribution_notes: # LIVINGWORLD PATCH
+                new_message.add_event(attribution_notes) # LIVINGWORLD PATCH
             scene_notes = living_world.scene_notes(self.__context) if living_world is not None else None # LIVINGWORLD PATCH: answer from inside a running intimate scene
             if scene_notes: # LIVINGWORLD PATCH
                 new_message.add_event(scene_notes) # LIVINGWORLD PATCH

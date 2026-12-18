@@ -43,7 +43,9 @@ class ConversationLog:
             db.execute("UPDATE participant SET left_seq = ? WHERE conv_id = ? AND npc_id = ? AND left_seq IS NULL",
                        (seq, conv_id, npc_id))
 
-    def append(self, conv_id: int, speaker_id: int, text: str, voice_model: str | None, game_time: float) -> int:
+    def append(self, conv_id: int, speaker_id: int, text: str, voice_model: str | None, game_time: float,
+               addressee_id: int | None = None) -> int:
+        """``addressee_id``: who the line was said to (dialogue/attribution.py), never guessed from proximity."""
         with self.store.transaction() as db:
             row = db.execute(
                 "SELECT c.timeline_id, COALESCE(MAX(u.seq), 0) + 1 FROM conversation c"
@@ -51,9 +53,9 @@ class ConversationLog:
                 (conv_id,),
             ).fetchone()
             cur = db.execute(
-                "INSERT INTO utterance (timeline_id, conv_id, seq, speaker_id, text, voice_model, game_time)"
-                " VALUES (?,?,?,?,?,?,?)",
-                (row[0], conv_id, row[1], speaker_id, text, voice_model, game_time),
+                "INSERT INTO utterance (timeline_id, conv_id, seq, speaker_id, addressee_id, text, voice_model, game_time)"
+                " VALUES (?,?,?,?,?,?,?,?)",
+                (row[0], conv_id, row[1], speaker_id, addressee_id, text, voice_model, game_time),
             )
             return cur.lastrowid
 
