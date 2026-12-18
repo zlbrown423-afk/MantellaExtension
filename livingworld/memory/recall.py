@@ -93,11 +93,13 @@ def recall_for(store: WorldStore, npc_id: int, now_gt: float, player_id: int | N
     recall = Recall(npc_id, name)
 
     facts = store.query(
-        "SELECT know_id, prompt_line FROM v_known_facts WHERE holder_id = ? AND predicate NOT LIKE 'claim:%' ORDER BY learned_gt DESC, know_id DESC LIMIT ?",
+        "SELECT know_id, prompt_line, origin, told_by, subject, topic, predicate, value FROM v_known_facts"
+        " WHERE holder_id = ? AND predicate NOT LIKE 'claim:%' ORDER BY learned_gt DESC, know_id DESC LIMIT ?",
         (npc_id, MAX_FACTS))
-    for know_id, line in reversed(facts):
+    from livingworld.perception import knowing
+    for know_id, line, origin, told_by, subject, topic, predicate, value in reversed(facts):
         recall.know_ids.append(know_id)
-        recall.facts.append(line)
+        recall.facts.append(knowing.fact_line(line, origin, told_by, subject, topic, predicate, value))
 
     if memory_boost_enabled():
         _pick_memories(store, recall, now_gt)
@@ -152,7 +154,8 @@ def mark_rehearsed_rows(store: WorldStore, recall: Recall, now_gt: float) -> Non
 def _add_memory(recall: Recall, now_gt: float, mem_id: int, content: str, occurred: float, source_kind: str | None,
                 interpretation: str | None, rehearsals: int, importance: float, times: int = 1) -> None:
     recall.mem_ids.append(mem_id)
-    how = {"experienced": ", it happened to me", "witnessed": ", I saw it myself"}.get(source_kind or "", "")
+    from livingworld.perception import knowing
+    how = knowing.memory_tag(source_kind)
     when = time_ago(now_gt - occurred)
     if times > 1:
         when = f"{times} times, most recently {when}"
@@ -302,10 +305,11 @@ def _they(db, claim: dict, viewer: int, text: str, teller: str) -> str:
 
 
 def _heard(store: WorldStore, recall: Recall, now_gt: float) -> None:
+    from livingworld.perception import knowing
     from livingworld.social.claims import sentence
     rows = store.query(
         "SELECT k.*, t.display_name AS teller FROM v_claim_knowledge k JOIN npc t ON t.npc_id = k.told_by_id"
-        " WHERE k.holder_id = ? AND k.origin = 'told' AND k.learned_gt <= ?"
+        f" WHERE k.holder_id = ? AND k.origin IN ({knowing.heard_origins_sql()}) AND k.learned_gt <= ?"
         " ORDER BY k.learned_gt DESC, k.know_id DESC LIMIT ?", (recall.npc_id, now_gt + 1e-9, MAX_HEARD))
     if not rows:
         return
@@ -327,8 +331,9 @@ def _heard(store: WorldStore, recall: Recall, now_gt: float) -> None:
             if claim["told_by_id"] == claim["subject_id"]:
                 text = _they(db, claim, recall.npc_id, text, row["teller"])   # "Torvar told me that they helped Gerdur"
             recall.know_ids.append(row["know_id"])
-            recall.heard.append(f"({time_ago(now_gt - row['learned_gt'])}) {row['teller']} told me that {text}. "
-                                f"{doubt(row['believed'] or 0.0)} I did not see it myself.")
+            recall.heard.append(f"({time_ago(now_gt - row['learned_gt'])}) "
+                                + knowing.secondhand_line(row["origin"], row["teller"], text,
+                                                          doubt(row['believed'] or 0.0)))
 
 
 def _seen(store: WorldStore, recall: Recall, now_gt: float) -> None:

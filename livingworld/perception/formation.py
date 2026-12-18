@@ -43,8 +43,17 @@ class Perception:
     had_los: bool | None = None
 
 
-def perceives(witness: Witness) -> Perception | None:
-    """A witness sees the event only with line of sight and within sight range."""
+def perceives(witness: Witness, instant: bool = False) -> Perception | None:
+    """A witness sees the event only with line of sight and within sight range.
+
+    With the shared sense gate on (``perception/senses.py``), sleep and, for an ``instant`` event (a blow, a
+    grab), the direction they faced count too: behind their back is unseen, the corner of the eye is unsure."""
+    from livingworld.perception import senses
+    if senses.enabled():
+        look = senses.sight(senses.Senses.of(witness), instant=instant)
+        if look.level == "none":
+            return None
+        return Perception("saw", "witnessed", look.confidence, witness.distance_m, True)
     if not witness.had_los or witness.distance_m > SIGHT_RANGE_M:
         return None
     if witness.distance_m <= CLEAR_VIEW_M:
@@ -400,6 +409,17 @@ def hit_for_witness(record: PerceptionRecord, seen: Perception, to_actor: Bond, 
                        interpretation=interpretation, importance=_clamp(0.55 + (0.15 if to_target.close else 0)),
                        valence=valence, intensity=_clamp(abs(valence)), confidence=seen.confidence,
                        source_kind="witnessed", deltas_to_actor=deltas)
+
+
+def heard_for_witness(record: PerceptionRecord, level: str) -> MemoryDraft:
+    """Someone who heard a blow land but could not see it (behind a wall, back turned, asleep): what they heard,
+    never who did it or to whom (perception/senses.py)."""
+    sound = {"clear": "a blow land and someone cry out", "partial": "what sounded like a scuffle"}.get(
+        level, "a thump and raised voices")
+    return MemoryDraft(content=f"I heard {sound} close by{_place(record)}, but I couldn't see what happened or who it was.",
+                       interpretation=None, importance=0.25 if level == "clear" else 0.15, valence=-0.15,
+                       intensity=0.2, confidence=0.5 if level == "clear" else 0.3, source_kind="heard",
+                       deltas_to_actor={})
 
 
 def contact_for_target(record: PerceptionRecord) -> MemoryDraft:

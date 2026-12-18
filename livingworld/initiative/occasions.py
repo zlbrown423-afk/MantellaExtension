@@ -11,6 +11,9 @@ Sensory rules (what the game can measure):
 * seeing the player do something: the companion has line of sight to the player and is within ``SEE`` metres
   at the poll right after the game's counter moved (theft, pickpocketing, assault, murder, lockpicking);
 * seeing someone: the game reports the companion's line of sight to that person, within ``SEE_PERSON`` metres.
+* hearing without seeing: a crime the companion could not see but was close enough to hear (the shared sense gate,
+  ``perception/senses.py``, loud sound) gives ``crime_heard``: what they heard, never who did it.
+Seeing goes through the same gate as every other Living World witness (off with ``MANTELLA_LW_SENSES=0``).
 """
 from __future__ import annotations
 
@@ -32,6 +35,7 @@ CATEGORIES: dict[str, tuple[float, float, float, float]] = {
     "looting":         (600.0, 0.08, 0.55, 0.25),
     "theft_seen":      (300.0, 0.02, 0.90, 0.20),
     "crime_seen":      (300.0, 0.02, 0.95, 0.30),
+    "crime_heard":     (300.0, 0.02, 0.60, 0.50),
     "lockpick":        (900.0, 0.05, 0.35, 0.05),
     "after_fight":     (300.0, 0.02, 0.60, 0.25),
     "quest_done":      (120.0, 0.02, 0.65, 0.30),
@@ -79,6 +83,7 @@ def affinity(traits: ConversationalTraits, category: str) -> float:
         "looting": 0.6 + 0.6 * t.sarcasm + 0.3 * t.challenge,
         "theft_seen": 0.6 + 0.5 * t.challenge + 0.3 * t.opinionated,
         "crime_seen": 0.6 + 0.5 * t.challenge + 0.3 * t.opinionated,
+        "crime_heard": 0.5 + 0.5 * t.curiosity + 0.3 * t.awareness,
         "lockpick": 0.5 + 0.4 * t.sarcasm + 0.3 * t.awareness,
         "arrival": 0.6 + 0.5 * t.curiosity + 0.3 * t.awareness,
         "departure": 0.5 + 0.3 * t.opinionated + 0.3 * t.awareness,
@@ -116,7 +121,21 @@ def _near(obs: Observation) -> list[Actor]:
 
 
 def _seeing(obs: Observation) -> list[Actor]:
+    from livingworld.perception import senses
+    if senses.enabled():
+        return [c for c in obs.near_companions() if c.dist <= SEE
+                and senses.sight(senses.Senses(c.dist, c.los), instant=False).level != "none"]
     return [c for c in obs.near_companions() if c.los and c.dist <= SEE]
+
+
+def _hearing_only(obs: Observation, seeing: list[Actor]) -> list[Actor]:
+    """Companions who could not see the player but were close enough to hear a fight (shared sense gate)."""
+    from livingworld.perception import senses
+    if not senses.enabled():
+        return []
+    seen = {c.form for c in seeing}
+    return [c for c in obs.near_companions() if c.form not in seen
+            and senses.hearing(senses.Senses(c.dist, c.los), loud=True).level != "none"]
 
 
 def _n(word: str, n: int) -> str:
@@ -169,6 +188,12 @@ def world_occasions(obs: Observation, recent: Recent) -> list[Occasion]:
             else "attack someone without cause (the game counted it as assault)"
         out.append(Occasion("crime_seen", f"crime:{int(obs.game_days * 96)}",
                             [f"You just saw {{player}} {what}."], CATEGORIES["crime_seen"][2], _forms(seeing)))
+    heard_only = _hearing_only(obs, seeing) if (murders or assaults) else []
+    if heard_only:
+        out.append(Occasion("crime_heard", f"crime_heard:{int(obs.game_days * 96)}",
+                            ["You just heard the sounds of a fight close by, where {player} was, but you could not see "
+                             "it: you do not know who struck whom or why. Say only what you heard."],
+                            CATEGORIES["crime_heard"][2], _forms(heard_only)))
     if d.get("Locks Picked", 0) and seeing:
         out.append(Occasion("lockpick", f"lock:{place.lower()}:{int(obs.game_days * 24)}",
                             ["You just watched {player} pick a lock."], CATEGORIES["lockpick"][2], _forms(seeing)))
