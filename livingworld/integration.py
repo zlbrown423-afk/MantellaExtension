@@ -55,6 +55,7 @@ from livingworld.company import company_debug_enabled, company_enabled
 from livingworld.intel import intel_debug_enabled, intel_enabled
 from livingworld.governance import governance_debug_enabled, governance_enabled
 from livingworld.courier import courier_debug_enabled, courier_enabled
+from livingworld import initiative as initiative_flags
 from livingworld.crisis import crisis_debug_enabled, crisis_enabled
 from livingworld.intel import debug as intel_debug
 from livingworld.continuity import continuity_enabled, service as continuity
@@ -326,6 +327,11 @@ class LivingWorld:
         self._crisis_refreshed: int | None = None        # conv_id whose crisis days were worked
         self._courier_seen: set[tuple] = set()           # (conv_id, npc_id) whose courier meeting was settled
         self._courier_lines: dict[tuple, list[str]] = {} # (conv_id, npc_id) -> the sender's courier prompt lines
+        self.initiative = enabled and initiative_flags.enabled()   # companions speak up (livingworld/initiative); OFF unless MANTELLA_LW_INITIATIVE=1
+        self._initiative = None                          # InitiativeService, made on first use
+        self._init_talk = None                           # the remark whose conversation is running (service.Pending)
+        self._init_opened = False                        # its stand-in opening line was given
+        self._init_waits = 0                             # player turns waited for since the remark was spoken
         self._gov_give_ledger = False                    # the post was accepted: hand the Court Ledger over with the next line
         from livingworld.social.scenes.manager import SceneDesk
         self._scenes = SceneDesk(self)   # autonomous social scenes (livingworld/social/scenes); OFF unless MANTELLA_LW_SOCIAL=1
@@ -747,6 +753,7 @@ class LivingWorld:
         self._resume_conversation(context)
         self._side_jobs_started(context)
         self._personality_started(context)
+        self._initiative_started(context)
         logger.log(23, f"Living World: conversation {self.conv_id} started in {context.location}"
                        f" at game day {context.game_days:.2f} with {', '.join(npcs.get_all_names())}")
 
@@ -794,6 +801,7 @@ class LivingWorld:
             self._ground_line(npc_id, speaker.name, text, utt_id, context)
         self._npc_last = text
         self._last_npc_speaker = speaker.name
+        self._initiative_line(npc_id, text)
         if self._speech is not None:
             self._speech.heard_line(text)
 
@@ -815,6 +823,7 @@ class LivingWorld:
             ConversationLog(self.store).append(self.conv_id, npc_id, text.strip(), None, context.game_days,
                                                self._addressee(text, player, context))
             self._player_said = text.strip()
+            self._initiative_answered()
         if self._cavalry is not None and not hidden:
             orders = self._cavalry.heard(text)
             if orders:
@@ -938,6 +947,7 @@ class LivingWorld:
             self.errors += 1
             logger.exception("Living World: could not close the social scene; carrying on")
         self._log_conversation_cost()
+        self._initiative_closed(game_days)
         self._close(game_days)
 
     def _log_conversation_cost(self) -> None:
@@ -1124,6 +1134,9 @@ class LivingWorld:
                 blocks.append(f"The Whiterun Company of the Plains Wardens, and {character.name} (only what "
                               f"{character.name} knows; never another man's private views):\n"
                               + "\n".join(f"- {line}" for line in company))
+            speaks_up = self._initiative_brief(npc_id, character)
+            if speaks_up:
+                blocks.append(speaks_up)
             letters = self._courier_lines.get((self.conv_id, npc_id))
             if letters:
                 blocks.append(f"Letters {character.name} sent the player by courier (your own correspondence):\n"
@@ -2085,6 +2098,157 @@ class LivingWorld:
             logger.exception("Living World: intel words failed; carrying on")
             return []
 
+    # ---- companion initiative (livingworld/initiative) ----
+    def _initiative_service(self):
+        if self._initiative is None:
+            from livingworld.initiative.service import InitiativeService
+            from livingworld.initiative.traits import USER_FILE, TraitBook
+            folder = os.path.join(self.save_folder, "data", "livingworld")
+            self._initiative = InitiativeService(TraitBook([os.path.join(folder, USER_FILE)]))
+            self._initiative.mood_of = self._initiative_mood
+        return self._initiative
+
+    @staticmethod
+    def _initiative_mood(db, npc_id: int, now: float) -> float:
+        """How the companion's carried mood moves their remarks on the player's conduct (-0.2..0.2): upset more."""
+        mood = moods.carried_over(db, npc_id, now)
+        if mood is None:
+            return 0.0
+        return max(-0.2, min(0.2, (moods.NEUTRAL - mood.score) / 20.0))
+
+    def initiative_request(self, request: dict[str, Any], talking: bool = False) -> dict[str, Any]:
+        """The game's initiative poll, outside any conversation. Never answers with an error reply."""
+        from livingworld import initiative as K
+        from livingworld.initiative.service import empty_reply
+        reply: dict[str, Any] = empty_reply()
+        reply[comm_consts.KEY_REPLYTYPE] = K.REPLY
+        if not self.initiative:
+            reply[K.KEY_POLL_AFTER] = 120.0
+            return reply
+        try:
+            world_id = self.world_for_name(str(request.get(K.KEY_WORLD_ID) or ""))
+            store = self._store_for(world_id) if world_id else self.store
+            if store is None:
+                return reply
+            started = time.perf_counter()
+            reply.update(self._initiative_service().handle(store, request, talking or self._context is not None
+                                                           and self.conv_id is not None))
+            took = (time.perf_counter() - started) * 1000.0
+            if took > 60:
+                logger.log(23, f"Living World initiative: poll took {took:.0f} ms")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: initiative poll failed; carrying on")
+        reply[comm_consts.KEY_REPLYTYPE] = K.REPLY
+        return reply
+
+    def _initiative_started(self, context: Any) -> None:
+        self._init_talk = None
+        self._init_opened = False
+        self._init_waits = 0
+        if not self.initiative or self._initiative is None:
+            return
+        try:
+            talk = self._initiative.claim(context.npcs_in_conversation.get_all_characters())
+            if talk is None:
+                return
+            talk.conv_id = self.conv_id
+            self._init_talk = talk
+            from livingworld.initiative import history as IH
+            with self.store.transaction() as db:
+                IH.change(db, talk.remark_id, "started", context.game_days, conv_id=self.conv_id)
+            logger.log(23, f"Living World initiative: {talk.name} opens conversation {self.conv_id} ({talk.category})")
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not attach the companion's remark; carrying on")
+
+    def _initiative_brief(self, npc_id: int, character: Any) -> str:
+        talk = self._init_talk
+        if talk is None or talk.conv_id != self.conv_id:
+            return ""
+        if talk.npc_id is not None and talk.npc_id != npc_id:
+            return ""
+        if talk.npc_id is None and str(character.ref_id).lower().lstrip("0") != talk.mantella_id.lstrip("0"):
+            return ""
+        return talk.brief
+
+    @_never_raises
+    def initiative_opener(self, context: Any) -> str | None:
+        """The stand-in line that lets the companion speak first (nobody said it; never credited to the player)."""
+        talk = self._init_talk
+        if talk is None or self._init_opened or context is not self._context:
+            return None
+        player = context.npcs_in_conversation.get_player_character()
+        if player is None:
+            return None
+        self._init_opened = True
+        from livingworld.initiative import compose
+        return compose.stand_in(talk.name, player.name)
+
+    @_never_raises
+    def initiative_silence(self, context: Any) -> float:
+        """Seconds to wait for the player before a remark is let go unanswered (0 = wait as usual)."""
+        talk = self._init_talk
+        if talk is None or context is not self._context or not talk.spoken or talk.answered is not None \
+                or self._init_waits > 0:
+            return 0.0
+        self._init_waits += 1
+        from livingworld import initiative as K
+        return K.question_wait() if talk.kind == "question" else K.silence_wait()
+
+    @_never_raises
+    def initiative_unanswered(self, context: Any) -> None:
+        talk = self._init_talk
+        if talk is None or talk.answered is not None:
+            return
+        talk.answered = False
+        from livingworld.initiative import history as IH
+        with self.store.transaction() as db:
+            IH.change(db, talk.remark_id, "unanswered", context.game_days, conv_id=self.conv_id)
+        logger.log(23, f"Living World initiative: {talk.name}'s {talk.kind} went unanswered; ending quietly")
+
+    def _initiative_line(self, npc_id: int, text: str) -> None:
+        talk = self._init_talk
+        if talk is None or talk.spoken or (talk.npc_id is not None and talk.npc_id != npc_id):
+            return
+        talk.spoken = True
+        if talk.npc_id is None:
+            talk.npc_id = npc_id
+        try:
+            from livingworld.initiative import history as IH
+            with self.store.transaction() as db:
+                IH.change(db, talk.remark_id, "spoken", self._context.game_days, text=text, conv_id=self.conv_id)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not note the companion's remark; carrying on")
+
+    def _initiative_answered(self) -> None:
+        talk = self._init_talk
+        if talk is None or not talk.spoken or talk.answered is not None:
+            return
+        talk.answered = True
+        try:
+            from livingworld.initiative import history as IH
+            with self.store.transaction() as db:
+                IH.change(db, talk.remark_id, "answered", self._context.game_days, conv_id=self.conv_id)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not note the answer to a remark; carrying on")
+
+    def _initiative_closed(self, game_days: float | None) -> None:
+        talk, self._init_talk = self._init_talk, None
+        if self._initiative is not None:
+            self._initiative.finish()
+        if talk is None or talk.answered is not None or not talk.spoken or self.store is None:
+            return
+        try:
+            from livingworld.initiative import history as IH
+            with self.store.transaction() as db:
+                IH.change(db, talk.remark_id, "unanswered", float(game_days or 0.0), conv_id=self.conv_id)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not close the companion's remark; carrying on")
+
     # ---- the courier network (livingworld/courier) ----
     def _refresh_courier(self, now: float, present: list[int]) -> None:
         """Once per person per conversation: the network's periods are caught up, a meeting someone summoned the player
@@ -2737,6 +2901,7 @@ class LivingWorld:
         if self.conv_id is not None:
             keys[conv_resume.KEY_CONV_ID] = int(self.conv_id)   # kept in the save, sent back after a load
         keys[conv_resume.KEY_RESUME_OFF] = not self.resume
+        keys["mantella_lw_initiative_on"] = bool(self.initiative)   # companion initiative: the game polls only when on
         keys[KEY_BODY_ON] = bool(self.body_language)
         keys[KEY_GESTURES_ON] = bool(self.body_language and gestures_enabled())
         keys[KEY_GESTURE_NOTICES] = gesture_notices()
@@ -4003,14 +4168,47 @@ class LivingWorld:
         order = [first]
         mute: set[str] = set()
         every = party.interject_every()
-        if (every and first in rest and floor.player_turns - floor.last_interject >= every
-                and not named and not floor.held):
-            follower = followers[0]
-            order.append(follower)
-            mute.add(follower.name)
-            notes[follower.name] = party.INTERJECT_NOTE.format(player=player.name)
-            floor.last_interject = floor.player_turns
+        if every and first in rest and not named and not floor.held:
+            since = floor.player_turns - floor.last_interject
+            pick = self._interjector(followers, since, every, player_text, first.name) if self.initiative \
+                else (followers[0], party.INTERJECT_NOTE.format(player=player.name)) if since >= every else None
+            if pick is not None:
+                follower, note = pick
+                order.append(follower)
+                mute.add(follower.name)
+                notes[follower.name] = note.format(player=player.name) if "{player}" in note else note
+                floor.last_interject = floor.player_turns
         return party.TurnPlan(order, {k: v for k, v in notes.items() if v}, mute)
+
+    def _interjector(self, followers: list, since: int, every: int, player_text: str, speaking_to: str):
+        """Companion initiative in someone else's conversation: which follower, if any, cuts in now, and their note.
+
+        Each follower's own gap follows their initiative and interruptibility (an outspoken companion cuts in about
+        twice as often as the base ``MANTELLA_LW_PARTY_INTERJECT``, a reserved one about half as often); among those
+        due, the one the subject concerns most (their interests, willingness to challenge) speaks."""
+        from livingworld.initiative.traits import ConversationalTraits
+        from livingworld.initiative import history as IH
+        book = self._initiative_service().traits
+        heard = f"{player_text} {self._npc_last or ''}"
+        best = None
+        with self.store.reading() as db:
+            for c in followers:
+                npc_id = self._npc_ids.get(c.ref_id)
+                bio, social = IH.bio_and_traits(db, npc_id)
+                t: ConversationalTraits = book.lookup(c.name, social, bio or str(getattr(c, "bio", "") or ""),
+                                                      who=str(getattr(c, "base_id", "") or c.name))
+                own_gap = max(1, round(every * (1.7 - 0.9 * t.initiative - 0.6 * t.interruptibility)))
+                if since < own_gap:
+                    continue
+                score = t.interruptibility + 0.5 * t.initiative + (0.4 if t.interested_in(heard) else 0.0) \
+                    + 0.2 * t.challenge
+                if best is None or score > best[0]:
+                    best = (score, c, t)
+        if best is None:
+            return None
+        _, c, t = best
+        return c, party.interject_note(c.name, speaking_to, t.style_words(), t.sentences(), t.challenge,
+                                       t.interested_in(heard))
 
     @_never_raises
     def trip_notes(self, text: str, context: Any) -> list[str]:

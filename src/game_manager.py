@@ -11,7 +11,7 @@ from src.remember.summaries import Summaries
 from src.config.config_loader import ConfigLoader
 from src.llm.llm_client import LLMClient
 from src.llm.summary_client import SummaryLLMClient
-from src.conversation.conversation import Conversation
+from src.conversation.conversation import Conversation, RemarkUnanswered # LIVINGWORLD PATCH: RemarkUnanswered (companion initiative)
 from src.conversation.context import Context
 from src.character_manager import Character
 import src.utils as utils
@@ -28,6 +28,7 @@ logger = utils.get_logger()
 # LIVINGWORLD PATCH: reply to a player input request that stopped waiting because the conversation is ending.
 # The game ignores reply types it does not know, and its own end request cleans up.
 LISTEN_ABORTED = "mantella_lw_listen_aborted"
+REMARK_UNANSWERED = "mantella_lw_remark_unanswered" # LIVINGWORLD PATCH: companion initiative, the game sends its end request
 
 
 class CharacterDoesNotExist(Exception):
@@ -76,6 +77,13 @@ class GameStateManager:
         if world_id: # LIVINGWORLD PATCH
             input_json = {**input_json, courier.KEY_WORLD_ID: diary.clean_world_id(world_id)} # LIVINGWORLD PATCH
         return self.__living_world.courier_request(input_json) # LIVINGWORLD PATCH
+
+    def living_world_initiative(self, input_json: dict[str, Any]) -> dict[str, Any]: # LIVINGWORLD PATCH: companion initiative poll
+        from livingworld import initiative, diary # LIVINGWORLD PATCH
+        world_id = input_json.get(initiative.KEY_WORLD_ID) # LIVINGWORLD PATCH
+        if world_id: # LIVINGWORLD PATCH
+            input_json = {**input_json, initiative.KEY_WORLD_ID: diary.clean_world_id(world_id)} # LIVINGWORLD PATCH
+        return self.__living_world.initiative_request(input_json, talking=self.__talk is not None) # LIVINGWORLD PATCH
 
     def living_world_gov_ledger(self, input_json: dict[str, Any]) -> dict[str, Any]: # LIVINGWORLD PATCH: the game opened the Court Ledger
         from livingworld import diary, governance # LIVINGWORLD PATCH
@@ -249,6 +257,9 @@ class GameStateManager:
         self.__update_context(input_json)
         try:
             updated_player_text, update_events, player_spoken_sentence = self.__talk.process_player_input(player_text)
+        except RemarkUnanswered:  # LIVINGWORLD PATCH: companion initiative, nobody answered: the game ends it quietly
+            logger.log(23, "The companion's remark went unanswered: ending the conversation")
+            return {comm_consts.KEY_REPLYTYPE: REMARK_UNANSWERED}
         except ListenAborted:  # LIVINGWORLD PATCH: the game is ending the conversation; its end request follows
             logger.log(23, "Stopped waiting for the player to speak: the conversation is ending")
             return {comm_consts.KEY_REPLYTYPE: LISTEN_ABORTED}

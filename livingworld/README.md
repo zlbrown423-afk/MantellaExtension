@@ -1834,3 +1834,69 @@ Known limit (upstream): Mantella's `Characters` is keyed by name, so two NPCs wi
 one conversation (the second is taken as an update of the first).
 
 Tests: `tests/livingworld/test_speaker_attribution.py` (the ten scenarios of the brief plus the pieces they rest on).
+
+## Companion initiative: companions speak up on their own (`livingworld/initiative/`, migration 046)
+
+Off unless `MANTELLA_LW_INITIATIVE=1`. Companions (the game's followers: teammates or Mantella's Follow) start
+talking without being spoken to, about what they actually perceived or remember, in their own manner and at their
+own pace. Game side: Mantella-Spell `Tools/LWInitiative/README.md` (no plugin; three scripts recompiled).
+
+**How a remark happens.** While no conversation runs, the game polls every few seconds with what it measured: the
+place (and the one before, and how long ago it changed), the weather class, the player's state, 16 of the game's
+own counters (chests looted, items stolen, pockets picked, locks picked, kills by kind, quests and objectives done,
+dungeons cleared, places discovered, murders, assaults, trespasses), up to 3 followers near the player (distance,
+line of sight to the player, busy) and up to 8 people within 20 m (which followers can see each). The server finds
+occasions, picks at most one speaker, and the game starts a one-on-one conversation in which that companion speaks
+first. Their prompt holds a brief (`# <Name> speaks up`) with the facts and nothing else to go on.
+
+**Occasions** (`occasions.py`), each with the facts it rests on and who could perceive it:
+
+| category | when | who perceives it |
+|---|---|---|
+| arrival / departure | 6-150 s after a place change (a home city or a place visited before with the player is personal) | followers within 20 m |
+| weather | rain or snow starting / stopping, outdoors | followers within 20 m |
+| theft_seen, crime_seen, lockpick | the game's counter moved since the last poll | followers with line of sight to the player within 15 m (plus how many bystanders could see) |
+| looting | 4+ containers in 5 minutes | followers within 20 m |
+| after_fight | 5-60 s after combat ends, with the kill counts | followers within 20 m |
+| quest_done, dungeon_cleared, discovery | the counter moved (quest names are never guessed) | followers within 20 m |
+| known_face | a person the follower can see and knows (relationship row or a memory of their own) | that follower only |
+| recall_words | a line the *player* said, in a conversation the follower was in, while they were there (0.08-3 game days ago) | that follower only |
+| own_memory, grievance, objection | their own weighty memory about the player, a recent drop in how they see the player with their own memory of why, an objection to a plan never settled | that follower only |
+| silence | nobody has spoken for longer than this follower tolerates (about 5 min restless, 25 min content) | followers within 20 m |
+
+**Personality** (`traits.py`): initiative, verbosity, sarcasm, opinionated, curiosity, confidence, interruptibility,
+challenge, silence tolerance, awareness, plus interests, home places and a style phrase. Built-in entries for
+well-known companions (`data/companions.json`: Vex outspoken and cynical, Lydia reserved and dutiful, Serana
+curious, Mjoll righteous, Cicero relentless ...); everyone else from their bio traits (`social/traits.py`) and bio
+words, with a fixed per-person nudge. A hand-set file wins: `data/livingworld/initiative_traits.json` in the
+Mantella folder or `MANTELLA_LW_INITIATIVE_TRAITS`, keyed by name or `Plugin|0x00xxxxxx`, e.g.
+`{"Lydia": {"initiative": 0.6, "challenge": 0.5}}`.
+
+**Throttling** (`schedule.py`): nobody speaks in combat, menus, swimming, sneaking, an intimate scene nearby, the
+first 20 s after a load, the first 5 s after a doorway, or while a conversation runs; a drawn weapon allows only the
+remark after a fight. A global gap (`MANTELLA_LW_INITIATIVE_GAP`, 90 s), a personal gap that grows for the reserved,
+and a cooldown per category; something striking (interest >= 0.85, e.g. theft in front of them) halves the personal
+and category waits. Among several followers the most relevant speaks, and whoever spoke last yields on an even claim.
+`MANTELLA_LW_INITIATIVE_RATE` (0-3, default 1) scales everyone. A topic is never raised twice (timeline-aware).
+
+**Answering or not.** A remark waits `MANTELLA_LW_INITIATIVE_SILENCE` (8 s) for the player to speak, a question
+`MANTELLA_LW_INITIATIVE_QUESTION_WAIT` (20 s); silence ends the conversation quietly (mic input only). Answering makes
+it an ordinary conversation. Each remark's life is stored: offered -> started -> spoken (the line) -> answered /
+unanswered, or dropped when the game never started it (`v_initiative_remark`).
+
+**Identity.** The opening stand-in ("Vex speaks up on their own. Zachary has not said anything to Vex.") carries no
+speaker and is never stored as the player's line. Quoted player words come only from rows whose speaker is the
+player, in conversations the companion took part in while present. The brief lists the companion's own recent lines
+so they do not repeat themselves.
+
+**Cutting into the player's talk with others.** With the switch on, the party command's follower remarks
+(`MANTELLA_LW_PARTY_INTERJECT`) follow personality: each follower's own gap scales with initiative and
+interruptibility, the one the subject concerns most speaks, and their note keeps who said what apart and lets a
+challenging companion correct the other person by name.
+
+`MANTELLA_LW_INITIATIVE_DEBUG=1` logs every decision and shows a notification naming the occasion.
+
+**In-game check** (needs the game): with Vex (or any follower) along, walk into Riften and wait; steal something in
+front of her and a guard; empty five chests in a dungeon; stand silent for ten minutes; then talk with a merchant
+and see whether she cuts in. Check that she never comments on something she could not see, that an ignored remark
+ends after a few seconds, and that answering carries on normally.
