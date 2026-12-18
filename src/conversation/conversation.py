@@ -23,6 +23,10 @@ from src.conversation.conversation_type import conversation_type, multi_npc, pc_
 from src.character_manager import Character
 from src.http.communication_constants import communication_constants as comm_consts
 from src.stt.stt import ListenAborted, Transcriber
+
+
+class RemarkUnanswered(ListenAborted): # LIVINGWORLD PATCH: companion initiative
+    """A companion spoke up on their own and the player let it pass: the conversation ends quietly."""
 import src.utils as utils
 from src.actions.function_manager import FunctionManager
 
@@ -127,7 +131,9 @@ class Conversation:
         Returns:
             tuple[str, sentence | None]: Returns a tuple consisting of a reply type and an optional sentence
         """
-        greeting: UserMessage | None = self.__conversation_type.get_user_message(self.__context, self.__messages)
+        greeting: UserMessage | None = self.__lw_initiative_opener() # LIVINGWORLD PATCH: companion initiative, she speaks first
+        if not greeting: # LIVINGWORLD PATCH
+            greeting = self.__conversation_type.get_user_message(self.__context, self.__messages)
         if greeting:
             greeting = self.update_game_events(greeting)
             self.__messages.add_message(greeting)
@@ -206,7 +212,9 @@ class Conversation:
                 return comm_consts.KEY_REPLYTYPE_NPCTALK, None
             else:
                 # If not ended, ask the conversation type for an automatic user message. If there is None, signal the game that the player must provide it
-                new_user_message = self.__conversation_type.get_user_message(self.__context, self.__messages)
+                new_user_message = self.__lw_initiative_opener() # LIVINGWORLD PATCH: companion initiative, she speaks first
+                if not new_user_message: # LIVINGWORLD PATCH
+                    new_user_message = self.__conversation_type.get_user_message(self.__context, self.__messages)
                 if not new_user_message: # LIVINGWORLD PATCH: party command, a companion speaking for the player goes on
                     new_user_message = self.__lw_party_continue() # LIVINGWORLD PATCH
                 if new_user_message:
@@ -231,6 +239,19 @@ class Conversation:
         if living_world is None or self.__context.npcs_in_conversation.contains_player_character():
             return None
         return living_world.scene_next(self.__context)
+
+    def __lw_initiative_opener(self) -> UserMessage | None: # LIVINGWORLD PATCH: companion initiative
+        """The stand-in that lets a companion who spoke up on their own say the first line. Nobody said it aloud,
+        so it carries no speaker (never credited to the player)."""
+        living_world = getattr(self.__output_manager, "living_world", None)
+        if living_world is None or len(self.__messages) != 1 or isinstance(self.__conversation_type, radiant):
+            return None
+        text = living_world.initiative_opener(self.__context)
+        if not text:
+            return None
+        message = UserMessage(self.__context.config, text, "", True)
+        message.is_multi_npc_message = False
+        return message
 
     def __lw_party_continue(self) -> UserMessage | None: # LIVINGWORLD PATCH: party command
         """A stand-in line so a companion who speaks for the player can go on without waiting for the player."""
@@ -307,6 +328,10 @@ class Conversation:
                                        self.__silence_auto_response_count < self.__silence_auto_response_max_count and
                                        not listen_mode_active)
                 silence_timeout = self.__silence_auto_response_timeout if use_silence_timeout else 0
+                lw_living = getattr(self.__output_manager, "living_world", None) # LIVINGWORLD PATCH: companion initiative
+                lw_remark_wait = lw_living.initiative_silence(self.__context) if lw_living is not None else 0.0 # LIVINGWORLD PATCH
+                if lw_remark_wait: # LIVINGWORLD PATCH: a remark the player may let pass
+                    silence_timeout = lw_remark_wait # LIVINGWORLD PATCH
                 
                 # Start tracking how long it has taken to receive a player response
                 input_wait_start_time = time.time()
@@ -318,6 +343,10 @@ class Conversation:
                         raise
                     
                     # Handle silence timeout (None returned)
+                    if player_text is None and lw_remark_wait: # LIVINGWORLD PATCH: the player let the remark pass
+                        lw_living.initiative_unanswered(self.__context) # LIVINGWORLD PATCH
+                        self.__stt.stop_listening() # LIVINGWORLD PATCH
+                        raise RemarkUnanswered() # LIVINGWORLD PATCH
                     if player_text is None:
                         self.__silence_auto_response_count += 1
                         logger.log(23, f"Player silent for {self.__silence_auto_response_timeout} seconds. Auto-response count: {self.__silence_auto_response_count}/{self.__silence_auto_response_max_count}")

@@ -27,6 +27,7 @@ from livingworld.diary import REQUEST_READ as LW_DIARY_READ  # LIVINGWORLD PATCH
 from livingworld.governance import REQUEST_LEDGER as LW_GOV_LEDGER  # LIVINGWORLD PATCH: Court Ledger (Dragonsreach)
 from livingworld.courier import REQUEST as LW_COURIER  # LIVINGWORLD PATCH: the courier network (LWCourier.esp)
 from livingworld.voice.tone import REQUEST_SET as LW_TONE_SET  # LIVINGWORLD PATCH: tone wheel
+from livingworld.initiative import REQUEST as LW_INITIATIVE  # LIVINGWORLD PATCH: companion initiative poll
 
 logger = utils.get_logger()
 
@@ -131,6 +132,9 @@ class mantella_route(routeable):
                 if request_type == LW_COURIER:  # LIVINGWORLD PATCH: the courier plugin polls on location changes, outside
                     # conversations; it must not wait behind a conversation request
                     return await run_in_threadpool(self.__game.living_world_courier, received_json)
+                if request_type == LW_INITIATIVE:  # LIVINGWORLD PATCH: companions speaking up; the game polls while no
+                    # conversation runs, and the poll must never wait behind a conversation request
+                    return await run_in_threadpool(self.__game.living_world_initiative, received_json)
                 if request_type == LW_TONE_SET:  # LIVINGWORLD PATCH: a tone wheel pick arrives while a player input
                     # request waits for the player to speak, so it must not queue behind it
                     return await run_in_threadpool(self.__game.living_world_tone_set, received_json)

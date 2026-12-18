@@ -255,6 +255,27 @@ INTERJECT_NOTE = """
 # A remark, if you have one
 You are {player}'s companion and have been listening. Add one short remark only if you have something worth saying from what you yourself know. If not, reply with only "..." and nothing else."""
 
+def interject_note(name: str, speaking_to: str, manner: list[str], length: str, challenge: float,
+                   concerns_them: bool) -> str:
+    """The note for a companion who may cut into the player's conversation with someone else (companion
+    initiative, ``livingworld/initiative``): their own manner, and who said what kept straight."""
+    lines = ["", "", "# A remark, if you have one",
+             f"You are {{player}}'s companion and have been listening while {{player}} talks with {speaking_to}. "
+             f"You may add one remark of your own ({length}), to {{player}} or to {speaking_to}, only if you have "
+             f"something worth saying from what you yourself know or have heard here."]
+    if concerns_them:
+        lines.append("What is being talked about touches something you care about.")
+    if challenge >= 0.5:
+        lines.append(f"If you think {{player}} is wrong, you may say so plainly. If {speaking_to} said something you "
+                     f"know to be untrue, you may correct it, naming {speaking_to} as the one who said it.")
+    lines.append(f"Keep straight who said what: {{player}}'s words are {{player}}'s, {speaking_to}'s are "
+                 f"{speaking_to}'s. Never speak for either of them.")
+    if manner:
+        lines.append("Your manner: " + "; ".join(manner) + ".")
+    lines.append('If you have nothing worth adding, reply with only "..." and nothing else.')
+    return "\n".join(lines)
+
+
 GOES_ON_LINE = "({delegate} goes on speaking to {target} for {player}.)"
 
 
