@@ -289,8 +289,9 @@ class SceneDesk:
                 logger.log(23, f"Living World social: {speaker.name} "
                                + ("passed" if tag and tag.kind == "pass" else "said nothing") + f" ({ticks} silent)")
                 return []
-            from livingworld.dialogue.group import mentions
-            addressed = {self._npc_id(c, gt) for c in npcs if c.name != speaker.name and mentions(said, c.name) >= 0}
+            from livingworld.dialogue import attribution   # spoken to by name, not merely mentioned
+            addressed = {self._npc_id(c, gt) for c in attribution.addressed_in(
+                said, [c for c in npcs if not attribution.same_speaker(c, speaker)])}
             repeated = scoring.repeats(said, self._recent[-4:])
             subject = tag.arg if tag and tag.kind == "topic" and tag.arg else None
             engagement = scoring.after_line(current, me, addressed, repeated, subject is not None)
