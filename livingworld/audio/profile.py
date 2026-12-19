@@ -41,6 +41,8 @@ class MicProfile:
     noise_bands_db: dict[str, float] = field(default_factory=dict)
     speech_bands_db: dict[str, float] = field(default_factory=dict)
     stt_filters: dict[str, Any] = field(default_factory=dict)
+    stt_filters_enabled: bool = True             # Microphone tab switch: False captures with no STT filters
+    eq_result: dict[str, Any] = field(default_factory=dict)   # summary of the last EQ A/B (python -m tools.voice_lab.eq)
     advice: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
@@ -90,10 +92,25 @@ class ProfileStore:
         tmp.replace(self.path)
         return key
 
+    def update(self, key: str, **fields: Any) -> bool:
+        """Change some fields of one saved profile (unknown field names are refused)."""
+        data = self._read()
+        if key not in data["profiles"] or any(f not in MicProfile.__dataclass_fields__ for f in fields):
+            return False
+        data["profiles"][key].update(fields)
+        self._write(data)
+        return True
+
+    def _write(self, data: dict[str, Any]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        tmp.replace(self.path)
+
     def set_active(self, key: str) -> bool:
         data = self._read()
         if key not in data["profiles"]:
             return False
         data["active"] = key
-        self.path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self._write(data)
         return True
