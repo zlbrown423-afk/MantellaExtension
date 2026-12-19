@@ -1,6 +1,7 @@
 """Optional transcript for the text-based speaking rate, using the same engines as Mantella's STT.
 
-``--stt none`` (default), ``--stt whisper:base.en`` (faster-whisper on the CPU) or ``--stt moonshine:base``.
+``--stt none`` (default), ``--stt whisper:base.en`` (faster-whisper on the CPU), ``--stt moonshine:base`` or
+``--stt moonshine:tiny/quantized`` (model/precision, as in Mantella's Moonshine Model setting).
 A model not yet on disk is downloaded on first use; after that, transcription is local.
 """
 from __future__ import annotations
@@ -9,7 +10,7 @@ import numpy as np
 
 
 class Transcriber:
-    def __init__(self, spec: str) -> None:
+    def __init__(self, spec: str, models_dir: str | None = None) -> None:
         engine, _, model = spec.partition(":")
         self.engine = engine.strip().lower()
         self.model_name = model.strip()
@@ -20,7 +21,13 @@ class Transcriber:
             self._model = WhisperModel(self.model_name or "base.en", device="cpu", compute_type="int8")
         elif self.engine == "moonshine":
             from moonshine_onnx import MoonshineOnnxModel, load_tokenizer
-            self._model = MoonshineOnnxModel(model_name=f"moonshine/{self.model_name or 'base'}")
+            size, _, precision = (self.model_name or "base").partition("/")
+            if models_dir:      # Mantella's local copy, like src/stt/stt.py
+                self._model = MoonshineOnnxModel(models_dir=models_dir, model_name=f"moonshine/{size}")
+            elif precision:
+                self._model = MoonshineOnnxModel(model_name=f"moonshine/{size}", model_precision=precision)
+            else:
+                self._model = MoonshineOnnxModel(model_name=f"moonshine/{size}")
             self._tokenizer = load_tokenizer()
         else:
             raise ValueError(f"unknown STT engine '{spec}' (use whisper:<model> or moonshine:<tiny|base>)")

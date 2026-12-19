@@ -47,8 +47,14 @@ def load(save_folder: str | os.PathLike) -> CaptureSettings:
         match = profile if profile and override.lower() in profile.device_name.lower() else None
         return CaptureSettings(override, match.hostapi if match else None,
                                (match.analysis_gain_db or 0.0) if match else 0.0,
-                               match.stt_filters if match else {}, match)
+                               _filters(match), match)
     if profile is None:
         return CaptureSettings(None, None, 0.0, {}, None)
     return CaptureSettings(profile.device_name, profile.hostapi, profile.analysis_gain_db or 0.0,
-                           profile.stt_filters or {}, profile)
+                           _filters(profile), profile)
+
+
+def _filters(profile: MicProfile | None) -> dict[str, Any]:
+    if profile is None or not profile.stt_filters_enabled:
+        return {}
+    return dict(profile.stt_filters or {})

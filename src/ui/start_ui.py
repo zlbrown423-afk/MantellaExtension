@@ -39,7 +39,18 @@ class StartUI(routeable):
             if not cf.is_hidden:
                 with gr.Tab(cf.name):
                     cf.accept_visitor(self.__constructor)
+        self.__generate_lw_microphone_tab() # LIVINGWORLD PATCH: mic profile / EQ tab (MANTELLA_LW_MIC_TAB=0 hides it)
         return None #settings
+
+    def __generate_lw_microphone_tab(self) -> None: # LIVINGWORLD PATCH
+        try:
+            from livingworld.audio import ui_tab
+            if not ui_tab.tab_enabled():
+                return
+            with gr.Tab(ui_tab.TAB_NAME):
+                ui_tab.build_tab(self._config.save_folder)
+        except Exception as e:
+            logger.warning(f"Living World microphone tab not shown: {e}")
     
     def __generate_chat_page(self):
         return gr.Column()
