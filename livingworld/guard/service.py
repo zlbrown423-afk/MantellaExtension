@@ -648,7 +648,10 @@ class Guard:
         with self.store.transaction() as db:
             svc = S.current(db, scene.player_id) if scene.player_id is not None else None
             org = O.by_key(svc.org_key) if svc else None
+            # retired incident kinds first, so a duty that can no longer be done is not swept up as missed
+            withdrawn = INC.withdraw_retired(db, org, scene.now) if org is not None else []
             result = DU.upkeep(db, scene.now)
+            result["withdrawn"] = withdrawn
             if org is not None and svc.status in ("probation", "active"):
                 result["incidents"] = [i.event_id for i in INC.spawn(db, org, scene.now, since=svc.joined_gt)]
                 result["cold"] = INC.expire(db, org, scene.now)
@@ -949,7 +952,7 @@ class Guard:
 
 def _suspect_incident(db, org: O.Org, name: str, now: float) -> INC.Incident | None:
     """Open a theft incident that names ``name`` as the suspect (test command)."""
-    k = next((k for k in INC.kinds(org.key) if k.suspects), None)
+    k = next((k for k in INC.active_kinds(org.key) if k.suspects), None)
     if k is None:
         return None
     seed = INC._roll(org.key, now, k.key, name)
@@ -1036,7 +1039,7 @@ def _run_duty(db, cmd: D.Command, org: O.Org, svc: S.Service, now: float, locati
         result = DU.settle_probation(db, org, svc, max(now, svc.joined_gt + org.probation_days))
         return f"probation: {result or 'still running'}"
     if cmd.verb == "incident":
-        kinds = INC.kinds(org.key)
+        kinds = INC.active_kinds(org.key)
         k = next((k for k in kinds if cmd.arg and cmd.arg in k.key), kinds[0] if kinds else None)
         if k is None:
             return "no incidents configured"

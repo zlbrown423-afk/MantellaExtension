@@ -19,6 +19,7 @@ from __future__ import annotations
 import functools
 import hashlib
 import json
+import os
 from dataclasses import dataclass
 from importlib import resources
 
@@ -26,6 +27,8 @@ from livingworld.guard import orgs as O, store as S
 
 PREFIX = "duty:incident:"
 OUTCOMES = ("arrested", "cleared")
+WITHDRAWN = "withdrawn"     # closed because its kind was retired: no news, no complaint, no reprimand
+REVIVE_ENV = "MANTELLA_LW_GUARD_REVIVE"   # comma list of retired incident keys to bring back (e.g. market_theft)
 
 
 @dataclass(frozen=True)
@@ -56,6 +59,7 @@ class Kind:
     culprit_looks: tuple[str, ...] = ()  # the glimpse they caught of each culprit (same order as culprits)
     witnesses: tuple[str, ...] = ()    # inquiry: market folk who may have seen something (two are picked)
     hideouts: tuple[str, ...] = ()     # inquiry: where an off-screen culprit went to ground (one is picked)
+    retired: bool = False              # taken out of guard duty: never rolled or handed out (data kept for history)
 
 
 @dataclass
@@ -102,8 +106,24 @@ def kinds(org_key: str) -> tuple[Kind, ...]:
                       charge=k.get("charge"), open_country=bool(k.get("open_country", False)),
                       losses=tuple(k.get("losses") or ()), complaint=k.get("complaint", ""), memory=k.get("memory", ""),
                       culprit_looks=tuple(k.get("culprit_looks") or ()), witnesses=tuple(k.get("witnesses") or ()),
-                      hideouts=tuple(k.get("hideouts") or ()))
+                      hideouts=tuple(k.get("hideouts") or ()), retired=bool(k.get("retired", False)))
                  for k in raw.get("incidents") or ())
+
+
+def is_retired(k: Kind | None) -> bool:
+    """A retired kind is out of guard duty, unless named in MANTELLA_LW_GUARD_REVIVE."""
+    if k is None or not k.retired:
+        return False
+    revived = {x.strip() for x in os.environ.get(REVIVE_ENV, "").split(",") if x.strip()}
+    return k.key not in revived
+
+
+def active_kinds(org_key: str) -> tuple[Kind, ...]:
+    return tuple(k for k in kinds(org_key) if not is_retired(k))
+
+
+def retired_incident(inc: Incident) -> bool:
+    return is_retired(kind_of(inc))
 
 
 def kind_of(inc: Incident) -> Kind | None:
@@ -167,13 +187,13 @@ def for_member(db, org: O.Org, svc: S.Service, now: float) -> list[Incident]:
     """Open incidents nobody has taken that the member's rank may be sent to."""
     mine = org.rank_index(svc.rank_key)
     return [i for i in open_incidents(db, org, now, free_only=True)
-            if not i.min_rank or org.rank_index(i.min_rank) <= mine]
+            if (not i.min_rank or org.rank_index(i.min_rank) <= mine) and not retired_incident(i)]
 
 
 def spawn(db, org: O.Org, now: float, since: float | None = None) -> list[Incident]:
     """Roll each day not yet rolled (at most the last 3, none before the day after ``since``, when the member
     joined) and open the incidents that come up."""
-    ks = kinds(org.key)
+    ks = active_kinds(org.key)
     if not ks:
         return []
     today = int(now)
@@ -267,6 +287,32 @@ def expire(db, org: O.Org, now: float) -> list[int]:
         inc = _row(row)
         if inc.expires_gt <= now and not _closed(db, inc.event_id) and not _held(db, inc.event_id):
             close(db, inc, "went cold", inc.expires_gt)
+            out.append(inc.event_id)
+    return out
+
+
+def withdraw_retired(db, org: O.Org, now: float, *, source: str = "sim") -> list[int]:
+    """Take retired kinds out of play. A duty already handed out for one is stood down as done (no merit, no
+    reprimand), even if its shift ran out, so nobody is left holding a duty that can no longer be finished; then
+    any incident of a retired kind still open is closed. Run before the missed-duty sweep (``duty.upkeep``)."""
+    from livingworld.work import tasks as T
+    out = []
+    for task in T.find(db, f"template LIKE ? AND state IN ({','.join('?' * len(T.TAKEN))})",
+                       (f"{PREFIX}%", *T.TAKEN)):
+        inc = get(db, event_id_of(task.template) or -1)
+        if inc is None or inc.org_key != org.key or not retired_incident(inc):
+            continue
+        T.change(db, task, "completed", "stood down: this kind of incident is no longer a guard duty", now,
+                 payload={"duty_report": WITHDRAWN}, source=source)
+        if not _closed(db, inc.event_id):
+            close(db, inc, WITHDRAWN, now, source=source)
+            out.append(inc.event_id)
+    rows = db.execute("SELECT event_id, payload_json, game_time FROM v_visible_event WHERE type = 'guard.incident'"
+                      " AND json_extract(payload_json, '$.org') = ? AND game_time <= ?", (org.key, now + 1e-9)).fetchall()
+    for row in rows:
+        inc = _row(row)
+        if retired_incident(inc) and not _closed(db, inc.event_id):
+            close(db, inc, WITHDRAWN, now, source=source)
             out.append(inc.event_id)
     return out
 
@@ -407,6 +453,8 @@ def complaints_by(db, name: str, now: float) -> list[Complaint]:
             continue
         closing = _closing(db, inc.event_id)
         taker = _taker(db, inc.event_id)
+        if retired_incident(inc):
+            continue                    # taken out of guard duty: the complainant lets it go
         if closing is None:
             if inc.expires_gt <= now and taker is None:
                 if now - inc.expires_gt > COMPLAINT_DAYS:
@@ -416,7 +464,7 @@ def complaints_by(db, name: str, now: float) -> list[Complaint]:
                 out.append(Complaint(inc, "open", taker))
             continue
         outcome, gt, actors = closing
-        if now - gt > COMPLAINT_DAYS:
+        if outcome == WITHDRAWN or now - gt > COMPLAINT_DAYS:
             continue
         member = actors[0] if outcome in OUTCOMES and actors else None
         out.append(Complaint(inc, outcome if outcome in OUTCOMES else "went cold", member, gt))

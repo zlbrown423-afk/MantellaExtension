@@ -467,6 +467,13 @@ def _reprimanded_for(db, task_id: int) -> bool:
                       " AND json_extract(payload_json, '$.task_id') = ? LIMIT 1", (task_id,)).fetchone() is not None
 
 
+def _retired_duty(db, task: T.Task) -> bool:
+    """A duty for an incident kind since taken out of guard duty (e.g. the cutpurse): never a reprimand."""
+    from livingworld.guard import incident as INC
+    inc = INC.get(db, INC.event_id_of(task.template) or -1)
+    return inc is not None and INC.retired_incident(inc)
+
+
 def upkeep(db, now: float) -> dict[str, list[int]]:
     """Expire unreported duties (with a reprimand) and settle probations. Call inside a transaction."""
     out: dict[str, list[int]] = {"missed": [], "confirmed": [], "extended": [], "dismissed": []}
@@ -475,7 +482,7 @@ def upkeep(db, now: float) -> dict[str, list[int]]:
             T.change(db, task, "expired", "missed: never reported back", task.deadline_gt)
             out["missed"].append(task.task_id)
     for task in T.find(db, "template LIKE 'duty:%' AND state = 'expired'"):
-        if task.assignee_id is None or _reprimanded_for(db, task.task_id):
+        if task.assignee_id is None or _reprimanded_for(db, task.task_id) or _retired_duty(db, task):
             continue
         org = _org_of(db, task)
         svc = S.current(db, task.assignee_id, org.key) if org else None

@@ -5,6 +5,8 @@ Carlotta (or Fralia, Anoriath, Brenuin) about it and they knew nothing of any co
 """
 import json
 
+import pytest
+
 from livingworld.guard import incident as INC, orgs as O, store as S
 from livingworld.harness import actors
 from livingworld.store.world_store import WorldStore
@@ -102,3 +104,9 @@ def test_incidents_opened_before_this_still_know_their_complainant(tmp_path):
     prompt = talk(tmp_path, DAY + 0.02, npcs=[townsperson("Anoriath")])
     assert "Anoriath went to the Whiterun Guard" in prompt and "septims" not in prompt.split("Anoriath went")[1][:300]
     assert any("cut away my purse, so I went to the guard" in m for m in memories(tmp_path, "Anoriath"))
+
+
+@pytest.fixture(autouse=True)
+def revive_cutpurse(monkeypatch):
+    """The cutpurse (market_theft) is retired from guard duty; these tests cover its machinery, so bring it back."""
+    monkeypatch.setenv("MANTELLA_LW_GUARD_REVIVE", "market_theft")

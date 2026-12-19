@@ -488,3 +488,9 @@ def test_a_bad_react_record_is_refused():
         parse_record(react(whiterun_guard(), PLAYER, 3.4, via="guard"))       # a guard needs the person grabbed
     with pytest.raises(BadRecord):
         parse_record(react(actors.gerdur(), PLAYER, 3.4, via="cheer"))
+
+
+@pytest.fixture(autouse=True)
+def revive_cutpurse(monkeypatch):
+    """The cutpurse (market_theft) is retired from guard duty; these tests cover its machinery, so bring it back."""
+    monkeypatch.setenv("MANTELLA_LW_GUARD_REVIVE", "market_theft")

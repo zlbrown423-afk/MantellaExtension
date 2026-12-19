@@ -13,6 +13,7 @@ Run on the PC with the game's database, while the Mantella server is NOT running
     python -m livingworld.guard.dev --db ... thane whiterun
     python -m livingworld.guard.dev --db ... reset whiterun --yes
     python -m livingworld.guard.dev --db ... duty | seen | report | pay | record | probation | upkeep | incident [camp|road|brawl|theft]
+    python -m livingworld.guard.dev --db ... withdraw-retired   (stand down duties of retired incident kinds as done)
 
 "Now" is the latest game time in the database unless ``--now`` is given. Everything written here is on the
 active save timeline and marked as coming from the developer (``source = 'admin'`` events, reasons starting
@@ -24,7 +25,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from livingworld.guard import debug as D, duty as DU, orgs as O, profiles, promotion as PR, recruit as R, store as S
+from livingworld.guard import debug as D, duty as DU, incident as INC, orgs as O, profiles, promotion as PR, recruit as R, store as S
 from livingworld.guard.service import run as run_command
 from livingworld.social import claims, processor
 from livingworld.store.world_store import WorldStore
@@ -75,6 +76,7 @@ def run(argv: list[str], out=print) -> int:
                  "promotion-due"):
         sub.add_parser(verb)
     sub.add_parser("incident").add_argument("kind", nargs="?", choices=("camp", "road", "brawl", "theft"))
+    sub.add_parser("withdraw-retired").add_argument("org", nargs="?")
     r = sub.add_parser("reset"); r.add_argument("org", nargs="?"); r.add_argument("--yes", action="store_true")
     args = p.parse_args(argv)
 
@@ -156,6 +158,9 @@ def _dispatch(db, args, now: float, out) -> int:
         for svc in rows:
             S.change(db, svc, "reset by developer", now, source="admin")
         out(f"reset {len(rows)} service record(s)")
+        return 0
+    if cmd == "withdraw-retired":
+        out(f"withdrawn incidents: {INC.withdraw_retired(db, org, now, source='admin')}")
         return 0
     if cmd == "upkeep":
         out(f"upkeep: {DU.upkeep(db, now)}")
