@@ -513,3 +513,19 @@ def test_old_work_folders_are_pruned(pc):
         (work / f"2026010{i}-000000").mkdir(parents=True)
     go(pc, "--me", str(new_me(pc)), "--baseline-me", str(baseline(pc)), "--plan")
     assert len([d for d in work.iterdir() if d.is_dir()]) == 6   # 5 kept + this run
+
+
+def test_spell_zip_extracts_only_the_script_sources(tmp_path):
+    """Windows without long paths fails on Spriggit_data under a 40-character commit folder."""
+    z = tmp_path / "Mantella-Spell-abc.zip"
+    top = "Mantella-Spell-" + "c" * 40
+    with zipfile.ZipFile(z, "w") as zf:
+        zf.writestr(f"{top}/Scripts/Source/A.psc", "Scriptname A")
+        zf.writestr(f"{top}/Scripts/Source/Sub/B.psc", "Scriptname B")
+        zf.writestr(f"{top}/Scripts/A.pex", "pex")
+        zf.writestr(f"{top}/Spriggit_data/DialogTopics/" + "x" * 200 + ".yaml", "deep")
+        zf.writestr(f"{top}/Tools/LWDiary/build.ps1", "ps")
+    src = L.open_source(str(z), tmp_path / "work", "spell", "Scripts/Source", only="Scripts/Source")
+    assert src.commit == "c" * 40
+    files = sorted(p.relative_to(src.root).as_posix() for p in src.root.rglob("*") if p.is_file())
+    assert files == ["Scripts/Source/A.psc", "Scripts/Source/Sub/B.psc"]

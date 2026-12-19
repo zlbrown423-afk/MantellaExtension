@@ -206,7 +206,7 @@ class Runner:
                     self.me.label += f" @ {a.me_commit[:7]}"
                 log(f"  MantellaExtension: {self.me.label}  -> {self.me.root}")
             if a.spell and not a.no_compile:
-                self.spell = L.open_source(a.spell, self.work, "spell", "Scripts/Source")
+                self.spell = L.open_source(a.spell, self.work, "spell", "Scripts/Source", only="Scripts/Source")
                 log(f"  Mantella-Spell:    {self.spell.label}  -> {self.spell.root}")
         except L.InstallError as exc:
             return self.fail(str(exc))
@@ -298,7 +298,8 @@ class Runner:
         if man is not None:
             self.base_spell, src = man["files"], f"install record ({(man.get('commit') or '?')[:7]}, {man.get('written')})"
         elif self.args.baseline_spell:
-            b = L.open_source(self.args.baseline_spell, self.work, "baseline-spell", "Scripts/Source")
+            b = L.open_source(self.args.baseline_spell, self.work, "baseline-spell", "Scripts/Source",
+                                  only="Scripts/Source")
             self.base_spell, src = L.psc_hashes(b.root / "Scripts" / "Source"), f"baseline {b.label}"
         self.spell_plan = L.plan_spell(self.spell.root / "Scripts" / "Source", self.staging,
                                        self.base_spell, src, self.args.compile_all)

@@ -153,16 +153,26 @@ class Source:
     label: str
 
 
-def _safe_extract(zf: zipfile.ZipFile, dest: Path) -> None:
+def _safe_extract(zf: zipfile.ZipFile, dest: Path, only: str | None = None) -> None:
+    """Extract, refusing entries that escape ``dest``. ``only`` limits it to one subtree (relative to the
+    archive's top folder): Windows without long paths cannot hold deep files such as Mantella-Spell's
+    Spriggit_data under a 40-character commit folder, and the installer never needs them."""
     dest = dest.resolve()
+    members = []
     for info in zf.infolist():
         target = (dest / info.filename).resolve()
         if target != dest and dest not in target.parents:
             raise InstallError(f"zip entry escapes the folder: {info.filename}")
-    zf.extractall(dest)
+        if only is not None:
+            parts = info.filename.split("/", 1)
+            inner = parts[1] if len(parts) > 1 else ""
+            if not (inner.startswith(only.rstrip("/") + "/") or (only + "/").startswith(inner) and info.is_dir()):
+                continue
+        members.append(info)
+    zf.extractall(dest, members)
 
 
-def open_source(path: str, work: Path, name: str, marker: str) -> Source:
+def open_source(path: str, work: Path, name: str, marker: str, only: str | None = None) -> Source:
     """A GitHub 'Download ZIP' archive or an already-extracted folder. ``marker`` is a relative path
     that must exist in the project root (finds the root inside the zip's single top folder)."""
     p = Path(path).resolve()
@@ -176,7 +186,7 @@ def open_source(path: str, work: Path, name: str, marker: str) -> Source:
             comment = zf.comment.decode("ascii", "ignore").strip()
             if SHA40.fullmatch(comment):
                 commit = comment  # GitHub writes the commit id as the archive comment
-            _safe_extract(zf, dest)
+            _safe_extract(zf, dest, only)
         root = _find_root(dest, marker)
     elif p.is_dir():
         root = _find_root(p, marker)
