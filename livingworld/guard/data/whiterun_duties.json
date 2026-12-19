@@ -172,10 +172,12 @@
       "merit": 2.0
     }
   ],
-  "_about_incidents": "Incidents (G2d, guard/incident.py): trouble the guard is sent to deal with. Each game day every kind is rolled once (chance); at most one of each kind is open. The member's superior gives an open incident as a duty ahead of routine duties, at any hour, if the member's rank is at least min_rank. need 'seen' = done by being at a place in 'where' (a conversation there); need 'fight' = done only by fighting there. Reporting back after that closes it (outcome arrested / cleared, which gossip carries); merit as for duties. It goes cold after lasts_days if nobody takes it. {complainant} and {camp} are filled from the lists. The complainant (a real townsperson) remembers filing the complaint: 'complaint' is their account for the prompt and 'memory' the same in their own words ({loss} picked from 'losses'), and 'culprit_looks' (same order as 'culprits') is the glimpse they caught of the thief, never the name.",
+  "_about_incidents": "Incidents (G2d, guard/incident.py): trouble the guard is sent to deal with. Each game day every kind is rolled once (chance); at most one of each kind is open. The member's superior gives an open incident as a duty ahead of routine duties, at any hour, if the member's rank is at least min_rank. need 'seen' = done by being at a place in 'where' (a conversation there); need 'fight' = done only by fighting there. Reporting back after that closes it (outcome arrested / cleared, which gossip carries); merit as for duties. It goes cold after lasts_days if nobody takes it. {complainant} and {camp} are filled from the lists. The complainant (a real townsperson) remembers filing the complaint: 'complaint' is their account for the prompt and 'memory' the same in their own words ({loss} picked from 'losses'), and 'culprit_looks' (same order as 'culprits') is the glimpse they caught of the thief, never the name. 'retired': true takes a kind out of duty (never rolled or handed out; open ones are withdrawn without merit or reprimand).",
   "incidents": [
     {
       "key": "market_theft",
+      "retired": true,
+      "_retired": "Taken out of guard duty 2026-12-19 at the player's request (the inquiry did not work well in play). Kept so old incidents still read; MANTELLA_LW_GUARD_REVIVE=market_theft brings it back.",
       "title": "catch the cutpurse working the Plains District market",
       "why": "{complainant} had a purse snatched in the market and wants the thief caught",
       "instructions": "Go to the market and ask {complainant} and the stallholders what they saw. Follow the trail to wherever the thief went to ground and catch them there, or, if the trail points at someone in town, arrest that person.",

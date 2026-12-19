@@ -2,6 +2,8 @@
 or fight; the game escorts them to the cell and lets them out; the superior books them (or reprimands)."""
 import json
 
+import pytest
+
 from livingworld.guard import arrest as AR, incident as INC, orgs as O, store as S
 from livingworld.harness import actors
 from livingworld.harness.perception import KEY_EVENTS, jail
@@ -163,3 +165,9 @@ def test_switching_arrests_off(tmp_path, monkeypatch):
     enlisted(tmp_path)
     say(tmp_path, DAY + 0.01, ["Ysolda, you're under arrest."], [YSOLDA])
     assert arrests(tmp_path) == []
+
+
+@pytest.fixture(autouse=True)
+def revive_cutpurse(monkeypatch):
+    """The cutpurse (market_theft) is retired from guard duty; these tests cover its machinery, so bring it back."""
+    monkeypatch.setenv("MANTELLA_LW_GUARD_REVIVE", "market_theft")

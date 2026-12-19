@@ -5,6 +5,8 @@ looked for (user report 2026-11-17: "the cutpurse missions don't really work").
 """
 import json
 
+import pytest
+
 from livingworld.guard import incident as INC, inquiry as INQ, orgs as O, store as S
 from livingworld.store.world_store import WorldStore
 
@@ -143,3 +145,9 @@ def test_old_seen_incidents_still_work_as_before(tmp_path):
     talk(tmp_path, DAY + 0.02, npcs=[whiterun_guard()])
     report(tmp_path, DAY + 0.03)
     assert duties(tmp_path)[-1]["state"] == "completed"
+
+
+@pytest.fixture(autouse=True)
+def revive_cutpurse(monkeypatch):
+    """The cutpurse (market_theft) is retired from guard duty; these tests cover its machinery, so bring it back."""
+    monkeypatch.setenv("MANTELLA_LW_GUARD_REVIVE", "market_theft")
