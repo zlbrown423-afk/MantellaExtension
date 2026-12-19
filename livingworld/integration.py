@@ -97,6 +97,7 @@ from livingworld.perf.stats import STATS as PERF
 from livingworld.store.conversation_log import ConversationLog
 from livingworld import speech as speech_flags
 from livingworld.speech import audit as speech_audit, normalize as speech_norm, quality as speech_quality, vocabulary as speech_vocab
+from livingworld.speech import terms as speech_terms
 from livingworld.speech.layer import SpeechLayer, Turn as SpeechTurn
 from livingworld.store.timeline import resolve_load
 from livingworld.store.identity import (ActorIdentity, FormId, IdentityRegistry, VoiceBindingConflict,
@@ -264,6 +265,8 @@ class LivingWorld:
         self.hearing = enabled and hearing.hearing_enabled()   # catch misheard speech (MANTELLA_LW_HEARING=0 turns off)
         self.speech = enabled and speech_flags.speech_enabled()   # speech normalization + intent (MANTELLA_LW_SPEECH=0 turns off)
         self._speech: SpeechLayer | None = None
+        self.speech_prime = enabled and speech_terms.prime_enabled()    # Skyrim words in Whisper's hint (MANTELLA_LW_SPEECH_PRIME=0 off)
+        self.period_words = enabled and speech_terms.period_enabled()   # no modern words from NPCs (MANTELLA_LW_PERIOD_WORDS=0 off)
         self.turn_back = enabled and turn_back.enabled()   # fewer "How about you?" (MANTELLA_LW_TURN_BACK=0 turns off)
         self._turn_back = turn_back.TurnBackTrimmer()   # who handed a question back, and when
         self.asr_hud = enabled and asr_hud.enabled()   # show what speech recognition heard (MANTELLA_LW_ASR_HUD=0 turns off)
@@ -720,6 +723,7 @@ class LivingWorld:
         self._lead_ask = None
         self._lead_learned = set()
         self._speech = SpeechLayer(speech_audit.path_for(self.store.path), hearing_notes=self.hearing) if self.speech else None
+        self._speech_words()   # load (and on first run, create) data/livingworld/speech/words.txt
         self._trips = trips.TripPlanner(here=str(getattr(context, "location", "") or "")) if self.trips else None
         self._undress = undress_words.UndressPlanner() if self.undress_prompt else None
         self._cavalry = cavalry_orders.CavalryVoice() if self.cavalry_voice else None
@@ -1204,6 +1208,10 @@ class LivingWorld:
             rule = speech_vocab.prompt_lines(npcs, player.name)
             if rule:
                 blocks.append(f"Words {player.name} uses:\n" + "\n".join(f"- {line}" for line in rule))
+        if self.period_words and player is not None:
+            line = self._speech_words().prompt_line()
+            if line:
+                blocks.append(f"Speaking like Skyrim:\n- {line}")
         if self.turn_back and player is not None:
             npcs = [c.name for c in characters if not c.is_player_character]
             if npcs:
@@ -4415,6 +4423,62 @@ class LivingWorld:
         except Exception:
             self.errors += 1
             logger.exception("Living World: could not check the line for a hand-back question; leaving it as it is")
+
+    def _speech_words(self) -> speech_terms.Words:
+        """The sure / priming / period word lists (speech/terms.py), with the player's words.txt."""
+        path = None
+        try:
+            if self.store is not None:
+                path = speech_audit.path_for(self.store.path)
+        except Exception:
+            path = None
+        return speech_terms.words(path)
+
+    def mic_prompt(self, prompt: str) -> str:
+        """Whisper's hint before each turn, with the Skyrim words it should expect (MANTELLA_LW_SPEECH_PRIME=0 off)."""
+        if not self.speech_prime or not prompt:
+            return prompt
+        try:
+            extra = self._speech_words().prime_sentence(prompt)
+            return f"{prompt} {extra}" if extra else prompt
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not add the Skyrim words to the mic hint; using Mantella's hint")
+            return prompt
+
+    def fix_period_words(self, content: Any) -> None:
+        """Swap modern words ("okay", "mission", "intel") for Skyrim ones in an NPC's spoken line (speech/terms.py)."""
+        if not self.period_words or getattr(content, "is_system_generated_sentence", True):
+            return
+        try:
+            speaker = content.speaker
+            if speaker is None or speaker.is_player_character:
+                return
+            text = content.text
+            w = self._speech_words()
+            named = w.fix_names(text) if (self.speech and speech_terms.sure_enabled()) else text
+            fixed = w.fix_period(named)
+            if fixed.strip() and fixed != text:
+                logger.log(23, f"Living World: {speaker.name} kept to Skyrim words; {text.strip()!r} -> {fixed.strip()!r}")
+                lead = text[:len(text) - len(text.lstrip())]
+                tail = text[len(text.rstrip()):]
+                content.text = lead + fixed.strip() + tail
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not check the line for modern words; leaving it as it is")
+
+    def summary_words(self, summary: str) -> str:
+        """A new conversation summary with Skyrim names spelled right and modern words swapped out."""
+        if not summary:
+            return summary
+        try:
+            w = self._speech_words()
+            out = w.fix_names(summary) if (self.speech and speech_terms.sure_enabled()) else summary
+            return w.fix_period(out) if self.period_words else out
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: could not check the summary's words; keeping it as written")
+            return summary
 
     def voice_allowed(self, character: Any) -> bool:
         """False if this NPC's bound voice differs from the voice Mantella is about to use.
