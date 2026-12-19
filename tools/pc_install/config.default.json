@@ -1,0 +1,33 @@
+{
+  "_comment": "Paths on the play PC. %VARS% are expanded from the environment. Copy this file to install_config.json in the state folder (or pass --config) to change a path without editing the repo copy.",
+  "forks_dir": "D:\\ModdingTools\\MantellaForks",
+  "server_dir": "D:\\ModdingTools\\MantellaForks\\MantellaExtension-main",
+  "python": "D:\\ModdingTools\\MantellaForks\\venv\\Scripts\\python.exe",
+  "launcher": "D:\\ModdingTools\\MantellaForks\\Start Mantella LivingWorld.bat",
+  "state_dir": "D:\\ModdingTools\\MantellaForks\\lw-install-state",
+  "work_dir": "D:\\ModdingTools\\MantellaForks\\lw-install-work",
+  "backup_root": "D:\\ModdingTools\\MantellaForks",
+  "db_dir": "%OneDrive%\\Documents\\My Games\\Mantella\\data\\livingworld",
+  "mantella_config": "%OneDrive%\\Documents\\My Games\\Mantella\\config.ini",
+  "plugins_dir": "%LOCALAPPDATA%\\Skyrim VR",
+  "staging_scripts": "D:\\Vortex Mods\\skyrimvr\\Mantella-98631-0-14-1777401380\\Scripts",
+  "data_dir": "D:\\SteamLibrary\\steamapps\\common\\SkyrimVR\\Data",
+  "papyrus_compiler": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Skyrim Special Edition\\Papyrus Compiler\\PapyrusCompiler.exe",
+  "papyrus_flags": "D:\\ModdingTools\\VanillaScripts\\Source\\Scripts\\TESV_Papyrus_Flags.flg",
+  "papyrus_imports": [
+    "D:\\Vortex Mods\\skyrimvr\\Mantella-98631-0-14-1777401380\\Scripts\\Source",
+    "D:\\ModdingTools\\MantellaForks\\build27\\mcm-stubs",
+    "D:\\ModdingTools\\MantellaTyping\\stubs",
+    "D:\\Vortex Mods\\skyrimvr\\PapyrusUtil VR - Scripting Utility Functions-13048-3-6b-1545409528\\Scripts\\Source",
+    "D:\\Vortex Mods\\skyrimvr\\HIGGS 1.10.10-43930-1-10-10-1768263289\\Source\\Scripts",
+    "D:\\Vortex Mods\\skyrimvr\\OStim Standalone 98163 7.5.1b 2026-09-23T20-46Z lNkz9LIH5\\Scripts\\Source",
+    "D:\\Vortex Mods\\skyrimvr\\VRIK Player Avatar 23416 0.8.8 2026-10-14T11-28Z GkqKVM9b7\\Scripts",
+    "D:\\ModdingTools\\MantellaForks\\dl-witness\\po3\\Source",
+    "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Skyrim Special Edition\\Data\\Scripts\\Source",
+    "D:\\ModdingTools\\VanillaScripts\\Source\\Scripts",
+    "D:\\Vortex Mods\\skyrimvr\\PLANCK 0.8.2 66025 0.8.2 2026-10-12T08-42Z FpnkHZwBe\\Source\\Scripts"
+  ],
+  "server_port": 4999,
+  "blocking_processes": ["SkyrimVR.exe", "Mantella.exe"],
+  "keep_backups": 0
+}
