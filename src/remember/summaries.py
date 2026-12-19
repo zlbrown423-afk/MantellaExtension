@@ -365,6 +365,8 @@ class Summaries(Remembering):
                     summary = self.summarize_conversation(talk, prompt)
                     if summary and lw is not None and hasattr(lw, "summary_place_guard"):
                         summary = lw.summary_place_guard(world_id, "", summary) or summary
+                    if summary and lw is not None and hasattr(lw, "summary_words"): # LIVINGWORLD PATCH: Skyrim names, no modern words
+                        summary = lw.summary_words(summary) or summary
                     # Prepend timestamp to summary if available
                     if summary and end_timestamp is not None and self.__config.memory_prompt_datetime_prefix:
                         timestamp_prefix = self.__format_timestamp(end_timestamp)

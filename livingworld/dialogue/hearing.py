@@ -22,7 +22,7 @@ from typing import Iterable
 HEARING_ENV = "MANTELLA_LW_HEARING"
 _OFF = {"0", "false", "no", "off"}
 
-_HOLDS = r"(?:whiterun|white\s*run|white\s*rum|riften|rift\s*in|solitude|windhelm|wind\s*helm|markarth|mark\s*arth" \
+_HOLDS = r"(?:whiterun|white\s*run|white\s*rum|riften|rift\s*in|rifton|riftin|solitude|windhelm|wind\s*helm|markarth|mark\s*arth" \
          r"|falkreath|fall\s*creeth|falcrest|morthal|dawnstar|dawn\s*star|winterhold|winter\s*hold|the\s+reach|the\s+pale|the\s+rift" \
          r"|hjaalmarch|eastmarch|haafingar)"
 _THANE_SOUNDS = r"(?:stain|stane|stained|thain|thayne|thing|fain|feign|sane|sain|vein|vane|thin)"
@@ -166,7 +166,7 @@ def note_text(text: str, names: Iterable[str], player_name: str, leads: Iterable
 
 
 _HOLD_NAMES = {
-    "whiterun": "Whiterun", "whiterum": "Whiterun", "riften": "Riften", "riftin": "Riften", "solitude": "Solitude",
+    "whiterun": "Whiterun", "whiterum": "Whiterun", "riften": "Riften", "riftin": "Riften", "rifton": "Riften", "solitude": "Solitude",
     "windhelm": "Windhelm", "markarth": "Markarth", "falkreath": "Falkreath", "fallcreeth": "Falkreath",
     "falcrest": "Falkreath", "morthal": "Morthal", "dawnstar": "Dawnstar", "winterhold": "Winterhold",
     "thereach": "the Reach", "thepale": "the Pale", "therift": "the Rift", "hjaalmarch": "Hjaalmarch",

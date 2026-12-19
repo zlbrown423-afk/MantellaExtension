@@ -27,7 +27,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Iterable
 
 from livingworld.dialogue import hearing
-from livingworld.speech import lexicon
+from livingworld.speech import lexicon, terms
 from livingworld.speech.quality import SttSignal, quality as stt_quality
 
 APPLY = 0.8     # at or above: the NPC hears the corrected word
@@ -37,6 +37,7 @@ NOTE = 0.55     # at or above (below APPLY): the NPC gets a "may be" note; the w
 SCENE, RECENT, LEAD, OBJECTIVE, LOCATION, EQUIPMENT, CATALOG, KNOWN = (
     "in the conversation", "named in recent dialogue", "a lead the player is following", "a current objective",
     "the current location", "equipment or spells in the scene", "known Skyrim name", "known mishearing")
+SURE = "always-corrected word"   # speech/terms.py: built-in list + the player's words file
 _BOOST = {SCENE: 0.12, LEAD: 0.1, OBJECTIVE: 0.1, RECENT: 0.08, LOCATION: 0.08, EQUIPMENT: 0.06}
 
 
@@ -153,7 +154,14 @@ def normalize(raw: str, ctx: SpeechContext | None = None, signal: SttSignal | No
     names = ctx.names()
     found: list[Correction] = []
     taken: list[tuple[int, int]] = []
-    found += _known_mishearings(raw, names, taken)
+    known = _known_mishearings(raw, names, [])
+    strong = [c for c in known if c.confidence >= APPLY]       # "stain of white run": the longer fix wins
+    taken += [(c.start, c.end) for c in strong]
+    found += strong + _sure_words(raw, taken)                  # then the always-corrected words
+    for c in known:
+        if c.confidence < APPLY and not any(c.start < e and s < c.end for s, e in taken):
+            taken.append((c.start, c.end))
+            found.append(c)
     found += _sound_alikes(raw, names, taken)
     for c in found:
         c.applied = rewrite and c.confidence >= APPLY
@@ -170,6 +178,21 @@ def normalize(raw: str, ctx: SpeechContext | None = None, signal: SttSignal | No
         used["stt_signal"] = signal.as_dict()
     found.sort(key=lambda c: c.start)
     return Normalized(raw, text, found, round(q, 3), why, round(conf, 3), tier_of(conf), used)
+
+
+# ---- sure words (always corrected) ----
+
+def _sure_words(text: str, taken: list[tuple[int, int]]) -> list[Correction]:
+    if not terms.sure_enabled():
+        return []
+    out = []
+    for h in terms.words().sure_hits(text):
+        if any(h.start < e and s < h.end for s, e in taken):
+            continue
+        taken.append((h.start, h.end))
+        out.append(Correction(h.heard, h.meant, h.start, h.end, 0.97,
+                              f'"{h.heard}" is always "{h.meant.strip()}"', SURE))
+    return out
 
 
 # ---- known mishearings ----

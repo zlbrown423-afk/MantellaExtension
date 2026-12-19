@@ -185,6 +185,7 @@ class ChatManager:
         living_world = getattr(self, "living_world", None) # LIVINGWORLD PATCH: refuse a line in the wrong voice
         if living_world is not None and content.sentence_type == SentenceTypeEnum.SPEECH: # LIVINGWORLD PATCH: fewer "How about you?"
             living_world.trim_turn_back(content) # LIVINGWORLD PATCH
+            living_world.fix_period_words(content) # LIVINGWORLD PATCH: no modern words, Skyrim names spelled right (speech/terms.py)
         text = ' ' + content.text + ' '
 
         if living_world is not None and content.text.strip() and not living_world.voice_allowed(character_to_talk): # LIVINGWORLD PATCH

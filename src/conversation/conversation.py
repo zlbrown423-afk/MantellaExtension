@@ -454,6 +454,9 @@ class Conversation:
 
     def __get_mic_prompt(self):
         mic_prompt = f"This is a conversation with {self.__context.get_character_names_as_text(False)} in {self.__context.location}."
+        living_world = getattr(self.__output_manager, "living_world", None) # LIVINGWORLD PATCH: Skyrim words Whisper should expect (speech/terms.py)
+        if living_world is not None: # LIVINGWORLD PATCH
+            mic_prompt = living_world.mic_prompt(mic_prompt) # LIVINGWORLD PATCH
         #logger.log(23, f'Context for mic transcription: {mic_prompt}')
         return mic_prompt
     
