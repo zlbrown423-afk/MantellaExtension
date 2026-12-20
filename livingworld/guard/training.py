@@ -164,7 +164,8 @@ def complete(db, org: O.Org, svc: S.Service, by: int | None, now: float, witness
                    payload={"steps": len(c.steps)}, witnesses=witnesses, source=source)
     reprimanded = db.execute("SELECT COUNT(*) FROM v_visible_event WHERE type = 'guard.reprimanded' AND"
                              " json_extract(actors_json, '$[0]') = ? AND json_extract(payload_json, '$.org') = ? AND"
-                             " game_time >= ?", (svc.member_id, svc.org_key, svc.joined_gt)).fetchone()[0]
+                             " game_time >= ? AND " + S.NOT_RESCINDED,
+                             (svc.member_id, svc.org_key, svc.joined_gt)).fetchone()[0]
     if c.early_probation and svc.status == "probation" and reprimanded == 0:
         S.change(db, svc, "probation passed early: training completed", now, status="active", kind="confirmed",
                  actor_id=by, source=source)

@@ -334,6 +334,40 @@ def reprimand(db, svc: S.Service, by: int | None, why: str, merit: float, now: f
                     payload={"why": why, "task_id": task_id}, witnesses=witnesses, source=source)
 
 
+def rescind(db, svc: S.Service, reprimand_event_id: int, why: str, now: float, *, source: str = "sim") -> S.Service:
+    """Take a reprimand back (nothing is deleted): its merit is given back, the superior's trust and respect with it,
+    the superior remembers it no longer counts, and the counts (probation, pay, record, promotion) skip it."""
+    row = db.execute("SELECT actors_json, payload_json FROM v_visible_event WHERE event_id = ? AND type ="
+                     " 'guard.reprimanded'", (reprimand_event_id,)).fetchone()
+    if row is None or db.execute("SELECT 1 FROM v_visible_event WHERE type = 'guard.reprimand_rescinded' AND"
+                                 " json_extract(payload_json, '$.reprimand') = ?", (reprimand_event_id,)).fetchone():
+        return svc
+    actors = json.loads(row[0] or "[]")
+    by = actors[1] if len(actors) > 1 else None
+    docked = db.execute("SELECT COALESCE(SUM(d_merit), 0) FROM v_service_change WHERE cause_event_id = ?",
+                        (reprimand_event_id,)).fetchone()[0]
+    payload = json.loads(row[1] or "{}")
+    svc = S.change(db, svc, f"reprimand taken back: {why}", now, d_merit=-docked, kind="reprimand_rescinded",
+                   actor_id=by, payload={"reprimand": reprimand_event_id, "task_id": payload.get("task_id"),
+                                         "why": why}, source=source)
+    if by is not None:
+        event_id = db.execute("SELECT event_id FROM v_visible_event WHERE type = 'guard.reprimand_rescinded' AND"
+                              " json_extract(payload_json, '$.reprimand') = ?", (reprimand_event_id,)).fetchone()[0]
+        undo = {}
+        for r in db.execute("SELECT deltas_json FROM relationship_change WHERE from_id = ? AND to_id = ? AND"
+                            " cause_event_id IN (?, (SELECT cause_event_id FROM v_task_change WHERE task_id = ? AND"
+                            " state = 'expired' ORDER BY change_id DESC LIMIT 1))",
+                            (by, svc.member_id, reprimand_event_id, payload.get("task_id") or -1)):
+            for k, v in json.loads(r[0] or "{}").items():
+                undo[k] = undo.get(k, 0.0) - v
+        if undo:
+            _relate(db, by, svc.member_id, undo, event_id, f"reprimand taken back (event {reprimand_event_id})", now)
+        _remember(db, by, svc.member_id, f"{_name(db, svc.member_id)}'s reprimand ({payload.get('why') or 'a duty'}) "
+                                         f"was taken back: {why}. It does not count against them.", 0.2, 0.4,
+                  event_id, None, now)
+    return svc
+
+
 def _maybe_commend(db, org: O.Org, svc: S.Service, by: int | None, now: float, witnesses: list[int] | None,
                    source: str) -> bool:
     r = rules(org.key)
@@ -510,7 +544,7 @@ def upkeep(db, now: float) -> dict[str, list[int]]:
 def _reprimands_since(db, svc: S.Service, since: float) -> int:
     return db.execute("SELECT COUNT(*) FROM v_visible_event WHERE type = 'guard.reprimanded'"
                       " AND json_extract(actors_json, '$[0]') = ? AND json_extract(payload_json, '$.org') = ?"
-                      " AND game_time >= ?", (svc.member_id, svc.org_key, since)).fetchone()[0]
+                      " AND game_time >= ? AND " + S.NOT_RESCINDED, (svc.member_id, svc.org_key, since)).fetchone()[0]
 
 
 def settle_probation(db, org: O.Org, svc: S.Service, now: float) -> str | None:
@@ -622,8 +656,9 @@ def record(db, svc: S.Service) -> Record:
                           f" AND created_gt >= ? AND {where}", (svc.member_id, svc.joined_gt - 1e-9)).fetchone()[0]
 
     def events(kind: str) -> int:
+        extra = " AND " + S.NOT_RESCINDED if kind == "reprimanded" else ""
         return db.execute("SELECT COUNT(*) FROM v_visible_event WHERE type = ? AND json_extract(actors_json, '$[0]') = ?"
-                          " AND json_extract(payload_json, '$.service_id') = ?",
+                          " AND json_extract(payload_json, '$.service_id') = ?" + extra,
                           (f"guard.{kind}", svc.member_id, svc.service_id)).fetchone()[0]
 
     false_n = db.execute("SELECT COUNT(*) FROM v_task_change c JOIN task t ON t.task_id = c.task_id WHERE"

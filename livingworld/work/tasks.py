@@ -132,10 +132,12 @@ def create(db, t: Template, giver_id: int, gt: float, source: str = "sim") -> Ta
 def change(db, task: Task, state: str | None, reason: str, gt: float, *, assignee_id: int | None = None,
            d_progress: float = 0.0, deadline_gt: float | None = None, mood: int | None = None,
            cause_event_id: int | None = None, payload: dict | None = None, witnesses: list[int] | None = None,
-           source: str = "sim") -> Task:
-    """Record a change. A state change is checked against ``ALLOWED`` and gets its own world event."""
+           source: str = "sim", force: bool = False) -> Task:
+    """Record a change. A state change is checked against ``ALLOWED`` (unless ``force``: an administrative
+    correction, e.g. a duty that no longer exists being stood down after it was swept up) and gets its own
+    world event."""
     if state is not None and state != task.state:
-        if state not in ALLOWED[task.state]:
+        if state not in ALLOWED[task.state] and not force:
             raise BadTransition(f"task {task.task_id}: {task.state} -> {state} is not allowed")
         if assignee_id is not None and is_child(db, assignee_id):
             raise ValueError("children never take tasks")

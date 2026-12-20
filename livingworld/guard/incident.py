@@ -294,7 +294,8 @@ def expire(db, org: O.Org, now: float) -> list[int]:
 def withdraw_retired(db, org: O.Org, now: float, *, source: str = "sim") -> list[int]:
     """Take retired kinds out of play. A duty already handed out for one is stood down as done (no merit, no
     reprimand), even if its shift ran out, so nobody is left holding a duty that can no longer be finished; then
-    any incident of a retired kind still open is closed. Run before the missed-duty sweep (``duty.upkeep``)."""
+    any incident of a retired kind still open is closed. One already swept up as missed (or failed) is made a pass
+    and its reprimand taken back. Run before the missed-duty sweep (``duty.upkeep``)."""
     from livingworld.work import tasks as T
     out = []
     for task in T.find(db, f"template LIKE ? AND state IN ({','.join('?' * len(T.TAKEN))})",
@@ -304,6 +305,23 @@ def withdraw_retired(db, org: O.Org, now: float, *, source: str = "sim") -> list
             continue
         T.change(db, task, "completed", "stood down: this kind of incident is no longer a guard duty", now,
                  payload={"duty_report": WITHDRAWN}, source=source)
+        if not _closed(db, inc.event_id):
+            close(db, inc, WITHDRAWN, now, source=source)
+            out.append(inc.event_id)
+    # one already swept up as missed (or failed) before the update: made a pass, and its reprimand taken back
+    from livingworld.guard import duty as DU, store as S
+    for task in T.find(db, "template LIKE ? AND state IN ('expired', 'failed')", (f"{PREFIX}%",)):
+        inc = get(db, event_id_of(task.template) or -1)
+        if inc is None or inc.org_key != org.key or not retired_incident(inc) or task.assignee_id is None:
+            continue
+        T.change(db, task, "completed", "stood down: this kind of incident is no longer a guard duty", now,
+                 payload={"duty_report": WITHDRAWN}, source=source, force=True)
+        svc = S.current(db, task.assignee_id, org.key)
+        if svc is not None:
+            for (rid,) in db.execute("SELECT event_id FROM v_visible_event WHERE type = 'guard.reprimanded' AND"
+                                     " json_extract(payload_json, '$.task_id') = ?", (task.task_id,)).fetchall():
+                svc = DU.rescind(db, svc, rid, "the duty was stood down, it is no longer a guard duty", now,
+                                 source=source)
         if not _closed(db, inc.event_id):
             close(db, inc, WITHDRAWN, now, source=source)
             out.append(inc.event_id)
