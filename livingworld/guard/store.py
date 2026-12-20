@@ -136,6 +136,11 @@ def change(db, svc: Service, reason: str, gt: float, *, rank_key: str | None = N
     return get(db, svc.service_id)
 
 
+# a reprimand later taken back (``guard.reprimand_rescinded``, payload.reprimand = its event id) no longer counts
+NOT_RESCINDED = ("NOT EXISTS (SELECT 1 FROM v_visible_event rr WHERE rr.type = 'guard.reprimand_rescinded' AND"
+                 " json_extract(rr.payload_json, '$.reprimand') = v_visible_event.event_id)")
+
+
 def last_event_gt(db, kind: str, member_id: int, org_key: str | None = None, actor_id: int | None = None) -> float | None:
     """When the last ``guard.<kind>`` event about this member happened (optionally in one org / by one leader)."""
     sql = ("SELECT MAX(game_time) FROM v_visible_event WHERE type = ? AND json_extract(actors_json, '$[0]') = ?")
@@ -146,6 +151,8 @@ def last_event_gt(db, kind: str, member_id: int, org_key: str | None = None, act
     if actor_id is not None:
         sql += " AND json_extract(actors_json, '$[1]') = ?"
         params.append(actor_id)
+    if kind == "reprimanded":
+        sql += " AND " + NOT_RESCINDED
     return db.execute(sql, tuple(params)).fetchone()[0]
 
 
@@ -165,6 +172,6 @@ def ended(db, member_id: int, org_key: str) -> tuple[Service, dict] | None:
     actors, payload = json.loads(row[1] or "[]"), json.loads(row[2] or "{}")
     reprimands = [json.loads(r[0] or "{}").get("why") for r in db.execute(
         "SELECT payload_json FROM v_visible_event WHERE type = 'guard.reprimanded'"
-        " AND json_extract(payload_json, '$.service_id') = ? ORDER BY game_time", (svc.service_id,))]
+        " AND json_extract(payload_json, '$.service_id') = ? AND " + NOT_RESCINDED + " ORDER BY game_time", (svc.service_id,))]
     return svc, {"status": svc.status, "gt": row[0], "by": actors[1] if len(actors) > 1 else None,
                  "reason": payload.get("reason") or "", "reprimands": [r for r in reprimands if r]}

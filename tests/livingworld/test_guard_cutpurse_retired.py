@@ -155,3 +155,33 @@ def test_the_developer_tool_stands_the_cutpurse_down(tmp_path, monkeypatch):
     assert task["state"] == "completed"
     assert dev.run(["--db", db_path(tmp_path), "--now", str(DAY + 0.03), "withdraw-retired"], out=lines.append) == 0
     assert lines[-1] == "withdrawn incidents: []"                         # running it again changes nothing
+
+
+def test_a_cutpurse_already_swept_up_as_missed_becomes_a_pass_and_the_reprimand_is_taken_back(tmp_path, monkeypatch):
+    """The live save after the update arrived late: the old code had already expired the duty and reprimanded."""
+    from livingworld.guard import duty as DU
+    event_id, payload = _open_cutpurse(tmp_path, monkeypatch, take=True)
+    before = service(open_db(tmp_path))["merit"]
+    monkeypatch.setenv(REVIVE, "market_theft")                            # still the old behaviour: it is missed
+    talk(tmp_path, DAY + 2, npcs=[whiterun_guard()], location="Riverwood")
+    task = next(t for t in duties(tmp_path) if t["template"] == f"duty:incident:market_theft:{event_id}")
+    assert task["state"] == "expired"
+    assert service(open_db(tmp_path))["merit"] < before
+    store = WorldStore(db_path(tmp_path))
+    with store.transaction() as db:
+        assert DU.record(db, S.current(db, npc_id(db, "Torvar"))).reprimanded == 1
+    monkeypatch.delenv(REVIVE)                                            # the update is installed
+    talk(tmp_path, DAY + 2.01, npcs=[whiterun_guard()], location="Riverwood")
+    task = next(t for t in duties(tmp_path) if t["template"] == f"duty:incident:market_theft:{event_id}")
+    assert task["state"] == "completed"
+    db = open_db(tmp_path)
+    assert service(db)["merit"] == before                                  # the merit dock is given back
+    assert count(tmp_path, "SELECT COUNT(*) FROM world_event WHERE type = 'guard.reprimand_rescinded'") == 1
+    with store.transaction() as db:
+        svc = S.current(db, npc_id(db, "Torvar"))
+        rec = DU.record(db, svc)
+        assert rec.reprimanded == 0 and rec.missed == 0
+        assert DU._reprimands_since(db, svc, svc.joined_gt) == 0           # pay and probation skip it too
+    talk(tmp_path, DAY + 2.02, npcs=[whiterun_guard()], location="Riverwood")   # done once only
+    assert count(tmp_path, "SELECT COUNT(*) FROM world_event WHERE type = 'guard.reprimand_rescinded'") == 1
+    assert count(tmp_path, "SELECT COUNT(*) FROM world_event WHERE type = 'guard.reprimanded'") == 1   # nothing deleted

@@ -183,8 +183,8 @@ def reports(db, svc: S.Service) -> int:
 
 def last_reprimand(db, svc: S.Service) -> float | None:
     return db.execute("SELECT MAX(game_time) FROM v_visible_event WHERE type = 'guard.reprimanded' AND"
-                      " json_extract(actors_json, '$[0]') = ? AND json_extract(payload_json, '$.org') = ?",
-                      (svc.member_id, svc.org_key)).fetchone()[0]
+                      " json_extract(actors_json, '$[0]') = ? AND json_extract(payload_json, '$.org') = ? AND "
+                      + S.NOT_RESCINDED, (svc.member_id, svc.org_key)).fetchone()[0]
 
 
 def _holders(db, org: O.Org, svc: S.Service, rank_key: str) -> list[str]:
