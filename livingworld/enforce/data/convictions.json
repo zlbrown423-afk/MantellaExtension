@@ -1,0 +1,31 @@
+{
+  "_about": "What the conscience rules know about named NPCs before the game sends it (E2). Matched on the display name. Every value says where it came from: 'verified' values were read from the game's own records or a documented source; anything not listed is UNKNOWN and handled by the provisional policies in rules.json, never filled in silently. 'lawful': this person reports unlawful violence they see. 'groups': groups they belong to. 'opposes': groups they hold a grudge against (0..1); a grudge raises willingness only, never belief.",
+  "version": 1,
+  "groups": {
+    "thieves_guild": {"name": "the Thieves Guild", "criminal": true, "_source": "vanilla"},
+    "black_briar": {"name": "the Black-Briars", "criminal": false, "_note": "not a criminal group in law; Mjoll's grudge against them is personal", "_source": "vanilla"},
+    "dark_brotherhood": {"name": "the Dark Brotherhood", "criminal": true, "_source": "vanilla"}
+  },
+  "people": {
+    "Mjoll the Lioness": {
+      "morality": 0,
+      "morality_source": "verified: Skyrim.esm AIDT Morality 0 'Any crime', read from the plugin on dolphin 2026-12-11 (Mjoll/Mercer investigation); UESP agrees",
+      "groups": [],
+      "opposes": {"thieves_guild": 0.8, "black_briar": 0.6},
+      "opposes_source": "UESP: her dialogue speaks against the Thieves Guild and the Black-Briars",
+      "lawful": true,
+      "lawful_source": "UESP: wants to rid Riften of crime"
+    },
+    "Mjoll": {"alias_of": "Mjoll the Lioness"},
+    "Mercer Frey": {
+      "groups": ["thieves_guild"],
+      "groups_source": "UESP; CrimeFactionThievesGuild (Skyrim.esm, read 2026-12-11)",
+      "morality": null,
+      "morality_source": "unknown"
+    },
+    "Brynjolf": {"groups": ["thieves_guild"], "groups_source": "UESP", "morality": null, "morality_source": "unknown"},
+    "Delvin Mallory": {"groups": ["thieves_guild"], "groups_source": "UESP", "morality": null, "morality_source": "unknown"},
+    "Vex": {"groups": ["thieves_guild"], "groups_source": "UESP", "morality": null, "morality_source": "unknown"},
+    "Maven Black-Briar": {"groups": ["black_briar"], "groups_source": "UESP", "morality": null, "morality_source": "unknown"}
+  }
+}
