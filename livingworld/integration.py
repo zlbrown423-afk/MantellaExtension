@@ -55,6 +55,7 @@ from livingworld.company import company_debug_enabled, company_enabled
 from livingworld.intel import intel_debug_enabled, intel_enabled
 from livingworld.governance import governance_debug_enabled, governance_enabled
 from livingworld.courier import courier_debug_enabled, courier_enabled
+from livingworld.enforce import enforce_enabled
 from livingworld import initiative as initiative_flags
 from livingworld.crisis import crisis_debug_enabled, crisis_enabled
 from livingworld.intel import debug as intel_debug
@@ -327,6 +328,8 @@ class LivingWorld:
         self._gov_lines_said: set[tuple] = set()         # (conv_id, npc_id) whose court lines (and report) were given
         self._gov_desk = None                            # this conversation's open question at the steward's desk
         self.courier = enabled and courier_enabled()     # the courier network (livingworld/courier); OFF unless MANTELLA_LW_COURIER=1
+        self.enforce = enabled and enforce_enabled()     # bounty, arrest and lawful hostility E1 (livingworld/enforce); OFF unless MANTELLA_LW_ENFORCE=1
+        self._enforce_seen: tuple | None = None          # (conv_id, player line) already read for orders
         self.courier_debug = enabled and courier_debug_enabled()
         self.crisis = enabled and crisis_enabled()       # the Whiterun Crisis (livingworld/crisis); OFF unless MANTELLA_LW_CRISIS=1
         self.crisis_debug = enabled and crisis_debug_enabled()
@@ -1165,6 +1168,10 @@ class LivingWorld:
             if intel:
                 blocks.append(f"Intelligence {character.name} holds for their network (confidential; see who may hear "
                               f"it):\n" + "\n".join(f"- {line}" for line in intel))
+            enforce = self._enforce_lines(npc_id, now)
+            if enforce:
+                blocks.append(f"Warrants and orders, as {character.name} knows them (rules, not opinion):\n"
+                              + "\n".join(f"- {line}" for line in enforce))
             law = self._legal_lines(npc_id, character, now)
             if law:
                 blocks.append(f"The law, as {character.name} knows it:\n" + "\n".join(f"- {line}" for line in law))
@@ -1241,6 +1248,7 @@ class LivingWorld:
         self._company_words(text, context)
         squad = squad + self._intel_notes(text, context)
         squad = squad + self._governance_notes(text, context)
+        squad = squad + self._enforce_notes(text, context)
         if not self.guard or self.conv_id is None or context is not self._context or not text:
             return squad
         scene = self._guard_scene()
@@ -1884,6 +1892,96 @@ class LivingWorld:
         except Exception:
             self.errors += 1
             logger.exception("Living World: diplomacy prompt lines failed; carrying on")
+            return []
+
+    # ---- bounty, arrest and lawful hostility (livingworld/enforce, E1) ----
+    def _enforce_people(self, characters: Any) -> list:
+        """The conversation's people for the enforcement gate: names, ids, follower and guard facts."""
+        from livingworld.enforce.gate import Person
+        now = self._context.game_days if self._context is not None else 0.0
+        out = []
+        for c in characters.get_all_characters():
+            npc_id = self._npc_ids.get(c.ref_id) or self._register(c, now)
+            facts = self._guard_facts.get(c.ref_id)
+            out.append(Person(c.name, npc_id, bool(c.is_player_character), bool(self._followers.get(c.ref_id)),
+                              bool(facts and facts.is_guard), facts.crime_faction if facts else None,
+                              facts.crime_plugin if facts else None))
+        return out
+
+    def _enforce_gate(self, actions: list, messages: Any, characters: Any) -> list:
+        """Mantella's Attack / ReportCrime / AbsolveCrime calls, judged and audited (enforce/gate.py)."""
+        if self.store is None or self._context is None:
+            return actions
+        try:
+            from livingworld.dialogue.group import last_user_text
+            from livingworld.enforce import gate as enforce_gate
+            from livingworld.law import code as law_code
+            people = self._enforce_people(characters)
+            with self.store.transaction() as db:
+                kept, said = enforce_gate.judge(db, actions, people, now=self._context.game_days, conv_id=self.conv_id,
+                                                hold=law_code.hold_of(getattr(self._context, "location", None)),
+                                                player_text=last_user_text(messages) or "")
+            for line in said:
+                logger.log(23, f"Living World enforce: {line}")
+            return kept
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: enforcement gate failed; passing the tool calls unchanged")
+            return actions
+
+    def _enforce_notes(self, text: str, context: Any) -> list[str]:
+        """The player orders a follower here to attack or arrest someone here: the follower's decision, worked out by
+        the rules and stored before the AI speaks, so the reply and any Attack call agree."""
+        if (not self.enforce or self.store is None or self.conv_id is None or context is not self._context
+                or not text or not text.strip() or debug_lines.is_debug(text)):
+            return []
+        if self._enforce_seen == (self.conv_id, text):
+            return []
+        self._enforce_seen = (self.conv_id, text)
+        try:
+            from livingworld.enforce import conscience as enforce_conscience, prompts as enforce_prompts
+            from livingworld.law import code as law_code
+            action = enforce_prompts.order_in(text)
+            if action is None:
+                return []
+            people = self._enforce_people(context.npcs_in_conversation)
+            player = next((p for p in people if p.is_player), None)
+            low = text.lower()
+            followers = [p for p in people if p.is_follower and not p.is_player]
+            named = [p for p in followers if p.name.split()[0].lower() in low]
+            followers = named or followers
+            targets = [p for p in people if not p.is_player and not p.is_follower and p.name.split()[0].lower() in low]
+            if not followers or len(targets) != 1 or player is None:
+                return []
+            target, now = targets[0], context.game_days
+            hold = law_code.hold_of(getattr(context, "location", None))
+            notes = []
+            with self.store.transaction() as db:
+                for f in followers[:2]:
+                    d = enforce_conscience.judge(db, f.npc_id, target.npc_id, player.npc_id, now, action=action,
+                                                 in_service=True, hold=hold)
+                    enforce_conscience.store(db, f.npc_id, target.npc_id, d, now, action=action,
+                                             ordered_by_id=player.npc_id, source="words", conv_id=self.conv_id)
+                    row = enforce_conscience.latest(db, f.npc_id, target.npc_id)
+                    notes.append(enforce_prompts.decision_note(f.name, target.name, player.name, row))
+            for n in notes:
+                logger.log(23, f"Living World enforce: {n}")
+            return notes
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: enforcement order note failed; carrying on")
+            return []
+
+    def _enforce_lines(self, npc_id: int, now: float) -> list[str]:
+        if not self.enforce or self.store is None:
+            return []
+        try:
+            from livingworld.enforce import prompts as enforce_prompts
+            with self.store.reading() as db:
+                return enforce_prompts.recall_lines(db, npc_id, now)
+        except Exception:
+            self.errors += 1
+            logger.exception("Living World: enforcement recall lines failed; carrying on")
             return []
 
     def _legal_lines(self, npc_id: int, character: Any, now: float) -> list[str]:
@@ -2601,6 +2699,8 @@ class LivingWorld:
             actions = self._speech.hold(actions)
             if len(actions) < before:
                 logger.log(23, f"Living World speech: held {before - len(actions)} action(s) until the player's order is clear")
+        if self.enforce and actions:
+            actions = self._enforce_gate(actions, messages, characters)
         if not self.asked_joins or not actions or not characters.contains_player_character():
             return actions
         from livingworld.dialogue.group import last_user_text

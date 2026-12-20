@@ -1,0 +1,116 @@
+{
+  "_about": "Every number the enforcement rules use (livingworld/enforce). Ranges are half-open where they meet, so no value sits in two bands: willing is w >= 0.40, torn is 0.00 <= w < 0.40, unwilling is w < 0.00. Scores are rounded to 3 decimals before any comparison. Timings are game days. Values marked 'unverified' depend on Skyrim VR behaviour nobody has measured yet; they are listed in the in-game questions.",
+  "version": 1,
+
+  "warrant": {
+    "lapse_days": 10.0,
+    "_lapse": "A warrant lapses 10 game days after issue unless a court set another date. Lapse is worked out from time, never stored as a status."
+  },
+
+  "force": {
+    "_about": "Resistance R0..R6 sets the most force F0..F3 allowed. Flight (R3) is the only level where the ORIGINAL offence's severity (the warrant's basis_severity) matters. Charges added for evading or resisting arrest never change basis_severity.",
+    "by_resistance": {
+      "R0": "F1",
+      "R1": "F0",
+      "R2": "F0",
+      "R2_after_final_warning": "F1",
+      "R3": {"S1": "F0", "S2": "F2", "S3": "F2", "S4": "F2", "S5": "F2"},
+      "R4": "F2",
+      "R5": "F2",
+      "R6": "F3"
+    },
+    "warnings_before_restraint": 2,
+    "armed_raises_by": 1,
+    "armed_cap": "F2",
+    "_armed": "A drawn weapon with no attack raises the allowed force by one step, never above F2. Only an attack actually begun (a swing or cast at someone, hit or miss) reaches R5 or R6.",
+    "unknown_basis_severity_as": "S1",
+    "_unknown_basis": "Provisional: an arrest whose original offence severity is unknown is treated as S1 (the least force) and every such use is logged and stored as provisional.",
+    "max_swing_days": 0.0004,
+    "_max_swing": "unverified (Q11): the longest a swing begun before a yield can take to land. 0.0004 game days is about 35 game seconds, about 1.7 real seconds at timescale 20. A blow BEGUN after the yield is excessive however soon it lands; a blow begun before it and landing within this time is noted, not excessive. If the begin time was not recorded, the landing time is used as the begin time (provisional)."
+  },
+
+  "offences": {
+    "flight": "evading_arrest",
+    "physical_resistance": "resisting_arrest",
+    "strike_unarmed": "assault",
+    "strike_deadly": "aggravated_assault",
+    "_about": "Charges added to a warrant by what the suspect did in the encounter (role 'added'). R3 flight adds evading_arrest whether or not the suspect gets away; R4 adds resisting_arrest; R5 adds assault (no weapon, so not aggravated under the offence's own elements); R6 adds aggravated_assault."
+  },
+
+  "belief": {
+    "_about": "Belief is about one action. attack: being right to use force on the target. arrest: being right to detain them (needs a known live warrant, or a crime seen that the severity lets you arrest for without one, AND known authority). intervene: being right to stop a crime in progress (needs only having seen it, or an attack under way). Justified needs a qualifying item for that action; otherwise any support at or above doubt_min gives doubtful; otherwise wrong. Hearsay (including the player's own explanation) can never make justified on its own.",
+    "weights": {
+      "official": 0.8,
+      "firsthand": 0.6,
+      "secondhand_witness": 0.35,
+      "allegation": 0.2,
+      "rumour": 0.1,
+      "reputation": 0.1
+    },
+    "player_explanation_class": "allegation",
+    "_player_explanation": "The player's explanation is an allegation weighed by the believer's trust in the player (0..1, negatives count as 0): 0.2 x trust.",
+    "doubt_min": 0.1,
+    "contradiction_wins_at": 0.35,
+    "_contradiction": "If evidence against (the target is the victim, plainly innocent, or someone else was seen doing it) reaches contradiction_wins_at and a qualifying item exists, belief drops to doubtful (contradictory). Without a qualifying item, if evidence against is at least the evidence for, belief is wrong (contradicted).",
+    "firsthand_recent_days": 1.0,
+    "_firsthand_recent": "A crime the believer saw counts as 'in progress' for intervene and warrantless arrest only within this time.",
+    "serious_severity": "S3"
+  },
+
+  "conscience": {
+    "_about": "Willingness w = sum of weight x factor value, clamped to -1..1 and rounded to 3 decimals. Each factor value is clamped to its range first. The five willingness factors below are the only ones that move w; known crimes, witnessed behaviour and the player's explanation move belief only; threat to the player, self-defence and protection of innocents are overrides checked before the table; belief chooses the table row. Grudges raise w and never belief.",
+    "weights": {
+      "loyalty": 0.45,
+      "grudge": 0.30,
+      "allegiance": 0.20,
+      "target_bond": -0.45,
+      "morality_restraint": -0.30
+    },
+    "ranges": {
+      "loyalty": [0.0, 1.0],
+      "grudge": [0.0, 1.0],
+      "allegiance": [-1.0, 1.0],
+      "target_bond": [0.0, 1.0],
+      "morality_restraint": [0.0, 1.0]
+    },
+    "loyalty": {"trust": 0.5, "affinity": 0.5, "in_service_bonus": 0.10},
+    "_loyalty": "loyalty = 0.5 x max(0, trust to player) + 0.5 x max(0, affinity to player) + 0.10 if the game says they follow the player; then clamped to 0..1.",
+    "target_bond": {"trust": 0.5, "affinity": 0.5, "family_or_partner": 1.0},
+    "grudge": {"from_dislike": 1.0},
+    "_grudge": "grudge = the larger of the convictions file's grudge against the target's group and max(0, -affinity to the target).",
+    "allegiance": {"opposed": 1.0, "shared": -1.0, "none": 0.0},
+    "morality_restraint": {"0": 0.0, "1": 0.3333, "2": 0.6667, "3": 1.0},
+    "unknown_morality_as": 3,
+    "_unknown_morality": "Provisional policy: a follower whose vanilla Morality is not known (the game does not send it until E2) is treated as Morality 3, the most restrained, which only ever makes refusals more likely, never compliance. The decision stores morality_source 'provisional' and the use is logged. An unknown Morality can never satisfy the accomplice exception, which needs a known Morality 0.",
+    "bands": {"willing_min": 0.40, "torn_min": 0.00},
+    "accomplice_min": 0.70,
+    "bonded_min": 0.60,
+    "high_loyalty_min": 0.60,
+    "leave": {"refusals": 3, "window_days": 7.0, "loyalty_below": 0.60}
+  },
+
+  "intervention": {
+    "max_bystanders": 3,
+    "duty_assist": true,
+    "bond_defend_min": 0.50,
+    "_about": "A bystander assists the enforcer when they serve the same hold's law and believe the arrest justified; defends the suspect when bonded (0.50 or more) or of the same group and believing it doubtful or wrong, or when the arrest is plainly wrong and they are lawful-minded; reports when lawful-minded and the force was unlawful; otherwise stays out. More than three bystanders: the three with the strongest ties are judged, ties broken by a seeded order so a rerun gives the same three."
+  },
+
+  "resisting": {
+    "ttl_days": 0.05,
+    "slots": 4,
+    "_about": "Data for the E4 plugin, modelled in Python in E1 (transitions.py). The model is not proof of engine behaviour."
+  },
+
+  "bounty": {
+    "vanilla": [
+      {"amount": 5, "charge": "trespass_or_lockpicking", "violent": false},
+      {"amount": 10, "charge": "loitering", "violent": false},
+      {"amount": 25, "charge": "pickpocketing", "violent": false},
+      {"amount": 40, "charge": "assault", "violent": true},
+      {"amount": 100, "charge": "jailbreak", "violent": false},
+      {"amount": 1000, "charge": "murder", "violent": true}
+    ],
+    "_about": "The values printed in Mantella's own ReportCrime action description. A requested amount snaps to the nearest value (a tie goes to the lower). 5 gold is both trespassing and lockpicking in vanilla; the charge says so rather than guess. AbsolveCrime is for non-violent crimes (its own description): an absolve that would reverse a violent charge is dropped."
+  }
+}

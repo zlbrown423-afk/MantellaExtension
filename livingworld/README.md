@@ -1956,3 +1956,39 @@ see the player's assault or murder but was in earshot may remark on the noise, n
    is out of sight; after the talk Hilde has an "overheard" memory with "..." gaps, or none if too far.
 2. Punch Hod with Sven facing away: Sven later says he heard a scuffle but did not see it.
 3. Talk with Lydia while Vex stands ~8 m away in view, then add Vex: Vex knows fragments of what was said, no more.
+
+## Bounty, arrest and lawful hostility, phase E1 (`livingworld/enforce/`, migration 047)
+
+Server rules only: no Papyrus, plugin or game-file change, and the vanilla follower commands (dialogue and the VR
+pointer) are untouched. Design: https://claude.ai/artifact/W67gsdkgbwb63WpDT7WYyf (revision 2 with the eight E1
+amendments). **OFF unless `MANTELLA_LW_ENFORCE=1`.** No AI calls. Children are never part of it (Python refuses first,
+triggers hold the line). Every row is on the save timeline.
+
+* **Three judgements kept apart**: willingness (`conscience.py`, -1..1), belief (`belief.py`, justified / doubtful /
+  wrong, about one action: attack, arrest or stopping a crime in progress) and the legal ruling (`legitimacy.py` +
+  `force.py`: lawful / excessive / unlawful from authority, grounds, procedure, proportion). The player's bounty
+  stays vanilla's.
+* **Numbers** live in `enforce/data/rules.json`. Conscience: loyalty +0.45, grudge +0.30, allegiance +0.20, bond to
+  the target -0.45, Morality restraint -0.30; bands are half-open (willing >= 0.40, torn 0 to < 0.40, unwilling < 0).
+  Scores are rounded to 3 decimals before any comparison.
+* **One flight rule**: fleeing without attacking is always R3; force then follows the ORIGINAL offence's severity (S1
+  none, S2+ non-lethal, never lethal). `evading_arrest` (S1) and `resisting_arrest` (S2) are added charges with their
+  own severity and never change a warrant's `basis_severity`.
+* **Drawn weapon vs attack**: a drawn weapon raises the allowed force by one step, at most F2; only an attack begun
+  reaches R5/R6. After a yield, a blow is judged by when it BEGAN: begun after it is excessive however soon it lands.
+* **Unknown information is never verified**: unknown Morality counts as 3 (most restrained) and can never make an
+  accomplice or anything stronger than a refusal; an unknown original severity counts as S1; an unrecorded swing start
+  is judged by its landing; an unknown crime faction is written 'unknown'. Each use is stored with the row
+  (`provisional_json`) and logged ("provisional policy used").
+* **Live effect with the flag on** (`gate.py`, called from `filter_tool_actions`): a follower's Mantella Attack on
+  someone other than the player is judged, and a refusing follower is taken out of the call (no sources left: the
+  call is dropped); ReportCrime amounts snap to the vanilla table; ReportCrime / AbsolveCrime are written to the
+  `bounty_entry` ledger (charge, crime faction, amount, reason, the exact report an absolve reverses; violent charges
+  are never absolved; `ledger.void` corrects an entry). A player line ordering a follower present to attack or arrest
+  someone present gives a per-turn note with the follower's decision, and guards and followers recall live warrants
+  they know and their own recent decisions. With the flag off none of this runs.
+* **Not live in E1**: warrants, arrest encounters, rulings and bystanders have no game records yet (E2/E4); they come
+  from the tests and the dev tool. `transitions.py` is a Python MODEL of the E4 Resisting faction design, not proof of
+  engine behaviour; every engine assumption is an open in-game question.
+* Review: `python -m livingworld.enforce.dev check | demo | show --db <World>.sqlite --ledger` (`show` opens the
+  database read-only).

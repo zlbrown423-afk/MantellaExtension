@@ -1,6 +1,6 @@
 {
  "_about": "Offences and their elements, shared by the evidence layer (evidence/standards.py reads key, name and elements) and the legal layer (law/code.py reads everything). Each element has one facet: event (it happened), identity (who), intent (why, knowingly), responsibility (their act is what caused it, or it was unlawful). Severity S1-S5 sets the forum and the sentence band; penalties are ranges the sentencing rules choose inside; which offences apply where is set by codes/*.json. Military offences go to a military tribunal. No offence carries death: the project rules out off-screen deaths of named NPCs. An element marked aggravating_only is not needed to convict.",
- "version": 2,
+ "version": 3,
  "severity": {
   "S1": {
    "name": "petty",
@@ -1283,6 +1283,98 @@
    "public": "helping, ordering or paying for someone else's crime",
    "severity_from_target": true,
    "note": "Severity follows the underlying crime, one class lower, never below S2. Ordering or paying for a crime is proven by the order or the payment, not by the accused's power over the doer."
+  },
+  "evading_arrest": {
+   "name": "Evading arrest",
+   "category": "obstruction_of_justice",
+   "severity": "S1",
+   "elements": [
+    {
+     "key": "demand",
+     "facet": "event",
+     "label": "a lawful demand to stop or come along was made"
+    },
+    {
+     "key": "evader",
+     "facet": "identity",
+     "label": "the accused was the one told to stop"
+    },
+    {
+     "key": "fled",
+     "facet": "event",
+     "label": "they ran or rode off instead, without striking anyone"
+    },
+    {
+     "key": "knowing",
+     "facet": "intent",
+     "label": "they heard the demand and knew who made it"
+    },
+    {
+     "key": "lawful_demand",
+     "facet": "responsibility",
+     "label": "the one who demanded had the authority and the grounds"
+    }
+   ],
+   "defenses": [
+    "unlawful_demand",
+    "did_not_hear"
+   ],
+   "penalties": {
+    "fine": [
+     10,
+     100
+    ]
+   },
+   "public": "running from a lawful arrest",
+   "note": "Its own severity (S1) is only for its own sentence. It is always an added charge: the force allowed against a fleeing suspect follows the ORIGINAL offence's severity (the warrant's basis_severity), never this one. Fleeing and then striking someone is assault or aggravated assault as well."
+  },
+  "resisting_arrest": {
+   "name": "Resisting arrest",
+   "category": "obstruction_of_justice",
+   "severity": "S2",
+   "elements": [
+    {
+     "key": "demand",
+     "facet": "event",
+     "label": "a lawful demand to stop or come along was made"
+    },
+    {
+     "key": "resister",
+     "facet": "identity",
+     "label": "the accused was the one being arrested"
+    },
+    {
+     "key": "struggled",
+     "facet": "event",
+     "label": "they shoved, struggled or brawled to get free, short of an attack"
+    },
+    {
+     "key": "deliberate",
+     "facet": "intent",
+     "label": "they meant to stop the arrest"
+    },
+    {
+     "key": "lawful_demand",
+     "facet": "responsibility",
+     "label": "the arrest was lawful at that moment"
+    }
+   ],
+   "defenses": [
+    "unlawful_demand",
+    "self_defence"
+   ],
+   "penalties": {
+    "fine": [
+     25,
+     300
+    ],
+    "imprisonment_days": [
+     0,
+     10
+    ]
+   },
+   "public": "struggling against a lawful arrest",
+   "note": "Physical resistance short of an attack (resistance level R4). Its own severity (S2) never changes the force allowed for the original offence. Striking the officer is assault (no weapon) or aggravated assault (a weapon or destructive spell), not this."
   }
  }
 }
