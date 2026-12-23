@@ -1,0 +1,49 @@
+{
+  "npc": "Betrid Silver-Blood",
+  "at": "after_latest",
+  "reason": "Thonar Silver-Blood is dead, so Betrid is a widow and free to marry again (set by hand, 2026-12-23)",
+  "memories": [
+    {
+      "content": "Thonar is dead and buried. I am a widow now, not a wife. Whatever I swore at the Temple of Dibella, it ended when he was found slain near the mines.",
+      "importance": 0.95,
+      "valence": -0.2,
+      "intensity": 0.6,
+      "about": [
+        "Thonar Silver-Blood"
+      ]
+    },
+    {
+      "content": "I married Thonar for his coin and his name, and I will not pretend otherwise now. I want justice for him, but I do not intend to spend the rest of my life in mourning black.",
+      "importance": 0.85,
+      "valence": 0.1,
+      "intensity": 0.5,
+      "about": [
+        "Thonar Silver-Blood"
+      ]
+    },
+    {
+      "content": "I am free to marry again. If a man of standing came to me wearing an Amulet of Mara, I would hear him out, and I would weigh his offer as carefully as I weighed Thonar's.",
+      "importance": 0.85,
+      "valence": 0.3,
+      "intensity": 0.5,
+      "about": []
+    }
+  ],
+  "facts": [
+    {
+      "predicate": "marital_status",
+      "value": "widow; her husband Thonar Silver-Blood was found slain near the mines, so she is free to marry again",
+      "importance": 0.9
+    },
+    {
+      "predicate": "loyalty",
+      "value": "the Silver-Blood family name",
+      "importance": 0.5
+    }
+  ],
+  "drop_facts": [
+    "husband",
+    "wife_to"
+  ],
+  "summary": "Betrid Silver-Blood is a widow now. Her husband Thonar was found slain near the mines, and whatever vows bound her to him ended with his death. She still wants justice for him, but she married him for coin and standing rather than love, and she does not mean to mourn forever. She is free to marry again, and a man of standing who came to her wearing an Amulet of Mara would get a hearing."
+}
