@@ -131,3 +131,37 @@ def test_opinion_line_names_attraction_and_keeps_consent(world):
         db.execute("INSERT INTO relationship_change (timeline_id, from_id, to_id, deltas_json, reason, game_time)"
                    " VALUES (1, 71, 1, '{\"attraction\": -0.5}', 'cooled', 3.5)")
     assert "I find them attractive" in opinion_line(world, 71, 1)
+
+
+def test_betrid_widow_plant_drops_the_husband_fact(tmp_path):
+    """2026-12-23: Thonar Silver-Blood is dead in ZacharyLex1, so Betrid's "My husband is Thonar" goes and she is a
+    widow free to marry again (the in-game marriage faction is set by a console batch file, not here)."""
+    import os
+    path = os.path.join(os.path.dirname(plant.__file__), "plants", "ZacharyLex1_betrid.json")
+    spec = json.load(open(path, encoding="utf-8"))
+    store = WorldStore(str(tmp_path / "data" / "livingworld" / "ZacharyLex1.sqlite"))
+    try:
+        with store.transaction() as db:
+            for npc_id, name, ref, player in ((1, "Zachary Lex", "Skyrim.esm|0x00000014", 1),
+                                              (738, "Betrid Silver-Blood", "Skyrim.esm|0x000198E7", 0),
+                                              (742, "Thonar Silver-Blood", "Skyrim.esm|0x000198E6", 0)):
+                db.execute("INSERT INTO npc (npc_id, plugin, base_form_id, ref_form_id, display_name, is_player,"
+                           " created_gt) VALUES (?, 'Skyrim.esm', '0x0', ?, ?, ?, 1.0)", (npc_id, ref, name, player))
+            db.execute("INSERT INTO memory (timeline_id, owner_id, kind, content, occurred_gt, importance, created_by)"
+                       " VALUES (1, 738, 'episodic', 'Zachary told me Thonar was found slain.', 110.76, 0.9,"
+                       " 'extraction')")
+            for pred, val in (("husband", "Thonar"), ("hometown", "Markarth")):
+                db.execute("INSERT INTO knowledge (timeline_id, holder_id, subject_id, predicate, value, origin,"
+                           " learned_gt) VALUES (1, 738, 738, ?, ?, 'self', 110.79)", (pred, val))
+        conv = tmp_path / "conversations"
+        r = plant.plant(store, spec, conversations=str(conv), world="ZacharyLex1")
+        assert len(r.memories_added) == 3 and r.deltas == {}
+        facts = dict(tuple(x) for x in store.query("SELECT predicate, value FROM v_known_facts WHERE holder_id = 738"))
+        assert "husband" not in facts and facts["hometown"] == "Markarth"
+        assert facts["marital_status"].startswith("widow")
+        about = json.loads(store.query("SELECT about_ids_json FROM memory WHERE created_by = 'admin'"
+                                       " ORDER BY mem_id LIMIT 1")[0][0])
+        assert about == [742]
+        assert plant.plant(store, spec).memories_added == []
+    finally:
+        store.close()
